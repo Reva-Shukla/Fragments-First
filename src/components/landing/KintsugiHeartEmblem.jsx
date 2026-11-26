@@ -73,6 +73,7 @@ export default function KintsugiHeartEmblem({
   paused = false,
   reducedMotion = false,
   staticEmblem = false,
+  assembleOnce = false,
   size = 'hero',
 }) {
   const uid = useId().replace(/:/g, '');
@@ -87,11 +88,17 @@ export default function KintsugiHeartEmblem({
     ...SURROUNDING_FRAGMENTS.slice(3),
   ];
 
+  const modeClass = isStatic
+    ? ' is-reduced'
+    : assembleOnce
+      ? ' kintsugi-heart-once'
+      : '';
+
   return (
     <div
       className={`kintsugi-heart-wrapper${size === 'sm' ? ' kintsugi-heart-sm' : ''}${
         paused && !isStatic ? ' is-paused' : ''
-      }${isStatic ? ' is-reduced' : ''}`}
+      }${modeClass}`}
       aria-hidden="true"
     >
       {/* Restrained softly breathing antique-gold ambient glow behind the heart */}

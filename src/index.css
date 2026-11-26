@@ -83,6 +83,733 @@
   font-family: 'Alex Brush', 'Great Vibes', cursive;
 }
 
+/* ── Shared Authentication Layout & Kintsugi Once-Mode ─────────────────────── */
+.auth-shell {
+  min-height: 100vh;
+  background: linear-gradient(155deg, #172D46 0%, #13253B 55%, #1A334F 100%);
+  color: #FCFBF9;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow-x: clip;
+}
+
+.auth-shell-professional {
+  background: linear-gradient(155deg, #13253A 0%, #172D46 52%, #1D3752 100%);
+}
+
+.auth-backdrop-texture {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image: url('/site-bg.jpg');
+  background-repeat: repeat;
+  background-size: 960px auto;
+  opacity: 0.085;
+  mix-blend-mode: soft-light;
+  z-index: 0;
+}
+
+.auth-ambient-glow {
+  position: fixed;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(130px);
+}
+
+.auth-ambient-glow-left {
+  top: 12%;
+  left: -10%;
+  width: 38vw;
+  height: 38vw;
+  background: rgba(41, 77, 107, 0.38);
+}
+
+.auth-ambient-glow-right {
+  bottom: 8%;
+  right: -8%;
+  width: 36vw;
+  height: 36vw;
+  background: rgba(197, 167, 123, 0.16);
+}
+
+.auth-topbar {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 24px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+html body .auth-shell a.auth-brand-home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #FCFBF9;
+  text-decoration: none;
+  padding: 6px 12px 6px 6px;
+  border-radius: 9999px;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+html body .auth-shell a.auth-brand-home-link:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #F3DDA9;
+}
+
+.auth-brand-home-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #294D6B 0%, #172D46 100%);
+  border: 1px solid rgba(197, 167, 123, 0.65);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.auth-brand-home-wordmark {
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.auth-brand-home-return {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: #C7D8E6;
+  padding-left: 8px;
+  border-left: 1px solid rgba(197, 167, 123, 0.35);
+}
+
+.auth-topbar-portal-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(197, 167, 123, 0.32);
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #E8E4DC;
+}
+
+.auth-main {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 24px 36px;
+}
+
+.auth-split-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+  gap: 56px;
+  align-items: center;
+}
+
+.auth-brand-pane {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 8px 12px;
+}
+
+.auth-heart-stage {
+  margin-bottom: 12px;
+}
+
+/* Global sizing & once-assembly support for KintsugiHeartEmblem across auth pages */
+.auth-shell .kintsugi-heart-wrapper {
+  position: relative;
+  width: 176px;
+  height: 156px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.auth-shell .kintsugi-heart-svg {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 10px 24px rgba(10, 20, 32, 0.38));
+}
+
+.auth-shell .kintsugi-heart-glow {
+  position: absolute;
+  inset: -24px -32px;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at center,
+    rgba(243, 221, 169, 0.34) 0%,
+    rgba(197, 167, 123, 0.16) 44%,
+    transparent 74%
+  );
+}
+
+.auth-shell .kintsugi-frag {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.kintsugi-heart-once .kintsugi-frag-1 { animation: kintsugiOnceFrag1 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.kintsugi-heart-once .kintsugi-frag-2 { animation: kintsugiOnceFrag2 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.kintsugi-heart-once .kintsugi-frag-3 { animation: kintsugiOnceFrag3 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.kintsugi-heart-once .kintsugi-frag-4 { animation: kintsugiOnceFrag4 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.kintsugi-heart-once .kintsugi-frag-5 { animation: kintsugiOnceFrag5 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+.kintsugi-heart-once .kintsugi-frag-6 { animation: kintsugiOnceFrag6 3.4s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+.kintsugi-heart-once .kintsugi-assembled-seams {
+  animation: kintsugiOnceSeams 3.4s ease-out forwards;
+}
+
+.kintsugi-heart-once .kintsugi-heart-glow {
+  animation: kintsugiOnceGlow 3.4s ease-out forwards;
+}
+
+.kintsugi-heart-once .kintsugi-center-illumination {
+  animation: kintsugiOnceCenterAura 3.4s ease-out forwards;
+  transform-origin: 119px 115px;
+}
+
+.auth-shell .kintsugi-heart-wrapper.is-reduced *,
+.auth-reduced-motion .kintsugi-heart-wrapper * {
+  animation: none !important;
+  transition: none !important;
+}
+
+.auth-shell .kintsugi-heart-wrapper.is-reduced .kintsugi-frag,
+.auth-reduced-motion .kintsugi-heart-wrapper .kintsugi-frag {
+  transform: none !important;
+}
+
+.auth-shell .kintsugi-heart-wrapper.is-reduced .kintsugi-assembled-seams,
+.auth-shell .kintsugi-heart-wrapper.is-reduced .kintsugi-center-illumination,
+.auth-reduced-motion .kintsugi-assembled-seams,
+.auth-reduced-motion .kintsugi-center-illumination {
+  opacity: 1 !important;
+}
+
+.auth-editorial-copy {
+  max-width: 440px;
+}
+
+.auth-shell .auth-brand-headline {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 2.65rem;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: #FCFBF9;
+  margin: 0 0 8px;
+}
+
+.auth-shell .auth-brand-cursive {
+  font-size: 2.05rem;
+  line-height: 1.22;
+  color: #F3DDA9;
+  margin: 0 0 12px;
+  font-weight: 400;
+}
+
+.auth-editorial-flourish {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: 190px;
+  margin: 0 auto 16px;
+}
+
+.auth-flourish-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(197, 167, 123, 0.8));
+}
+
+.auth-flourish-line-right {
+  background: linear-gradient(90deg, rgba(197, 167, 123, 0.8), transparent);
+}
+
+.auth-flourish-node {
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: #C5A77B;
+}
+
+.auth-shell .auth-brand-summary {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+  color: #D6E3EE;
+  margin: 0;
+}
+
+.auth-aside-note {
+  margin-top: 20px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(197, 167, 123, 0.28);
+  text-align: left;
+}
+
+.auth-aside-note-title {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #F3DDA9;
+  margin-bottom: 4px;
+}
+
+.auth-shell .auth-aside-note-body {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #D6E3EE;
+  margin: 0;
+}
+
+.auth-form-pane {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.auth-card {
+  width: 100%;
+  background: #FCFBF9;
+  border: 1px solid rgba(216, 210, 198, 0.95);
+  border-radius: 1.5rem;
+  padding: 32px 30px;
+  box-shadow: 0 24px 60px rgba(8, 17, 28, 0.42);
+  position: relative;
+  overflow: hidden;
+  color: #172D46;
+}
+
+.auth-card-professional {
+  border-color: rgba(197, 167, 123, 0.55);
+  box-shadow: 0 24px 60px rgba(8, 17, 28, 0.48), 0 0 0 1px rgba(197, 167, 123, 0.2);
+}
+
+.auth-card-topline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #294D6B, #C5A77B, #294D6B);
+}
+
+.auth-card-topline-professional {
+  background: linear-gradient(90deg, #172D46, #C5A77B, #172D46);
+}
+
+.auth-card-header {
+  margin-bottom: 20px;
+}
+
+.auth-card-kicker {
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #294D6B;
+  margin-bottom: 6px;
+}
+
+.auth-shell .auth-card-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 1.6rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #172D46;
+  margin: 0 0 6px;
+}
+
+.auth-shell .auth-card-desc {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #3E5970;
+  margin: 0;
+}
+
+.auth-shell .auth-label {
+  display: block;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: #172D46;
+  margin-bottom: 6px;
+}
+
+.auth-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-input-icon {
+  position: absolute;
+  left: 13px;
+  width: 17px;
+  height: 17px;
+  color: #5E7A91;
+  pointer-events: none;
+}
+
+.auth-input {
+  width: 100%;
+  min-height: 44px;
+  background: #FFFFFF;
+  border: 1px solid #C8C1B4;
+  border-radius: 12px;
+  padding: 10px 14px 10px 40px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #172D46;
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.auth-input::placeholder {
+  color: #758FA3;
+}
+
+.auth-input.auth-input-has-toggle {
+  padding-right: 44px;
+}
+
+.auth-input:focus,
+.auth-input:focus-visible {
+  outline: none;
+  border-color: #C5A77B;
+  box-shadow: 0 0 0 3px rgba(197, 167, 123, 0.28);
+}
+
+.auth-input.auth-input-error {
+  border-color: #9B2C2C;
+}
+
+.auth-input.auth-input-error:focus,
+.auth-input.auth-input-error:focus-visible {
+  border-color: #9B2C2C;
+  box-shadow: 0 0 0 3px rgba(155, 44, 44, 0.16);
+}
+
+.auth-password-toggle {
+  position: absolute;
+  right: 4px;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: #4A657C;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: color 180ms ease, background-color 180ms ease;
+}
+
+.auth-password-toggle:hover {
+  color: #172D46;
+  background: rgba(41, 77, 107, 0.08);
+}
+
+.auth-shell .auth-helper {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #4A657C;
+  margin-top: 6px;
+}
+
+.auth-shell .auth-field-error {
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 500;
+  color: #9B2C2C;
+  margin: 6px 0 0;
+}
+
+.auth-submit-btn {
+  width: 100%;
+  min-height: 46px;
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: #294D6B;
+  border: 1px solid #172D46;
+  color: #FCFBF9;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(23, 45, 70, 0.18);
+  transition: background-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.auth-submit-btn:hover:not(:disabled) {
+  background: #172D46;
+  box-shadow: 0 6px 18px rgba(23, 45, 70, 0.24);
+  transform: translateY(-1px);
+}
+
+.auth-submit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.auth-submit-btn-professional {
+  background: #172D46;
+  border-color: #0F2033;
+}
+
+.auth-submit-btn-professional:hover:not(:disabled) {
+  background: #234263;
+}
+
+.auth-demo-box {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid #D8D2C6;
+}
+
+.auth-demo-btn {
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #FAF6EF;
+  border: 1px solid #C5A77B;
+  color: #172D46;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.auth-demo-btn:hover:not(:disabled) {
+  background: #F4ECE0;
+  border-color: #A98045;
+  box-shadow: 0 4px 14px rgba(197, 167, 123, 0.24);
+  transform: translateY(-1px);
+}
+
+.auth-demo-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.auth-focus-ring:focus-visible {
+  outline: 2px solid #C5A77B;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(197, 167, 123, 0.26);
+}
+
+html body .auth-shell a.auth-inline-link {
+  font-weight: 600;
+  color: #294D6B;
+  text-decoration: underline;
+  text-decoration-color: rgba(197, 167, 123, 0.75);
+  text-underline-offset: 3px;
+  transition: color 180ms ease, text-decoration-color 180ms ease;
+}
+
+html body .auth-shell a.auth-inline-link:hover {
+  color: #172D46;
+  text-decoration-color: #172D46;
+}
+
+html body .auth-shell a.auth-gold-link {
+  font-weight: 600;
+  color: #8E6E3C;
+  text-decoration: none;
+  transition: color 180ms ease;
+}
+
+html body .auth-shell a.auth-gold-link:hover {
+  color: #172D46;
+}
+
+.auth-below-card-links {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 13px;
+}
+
+html body .auth-shell a.auth-footer-link {
+  color: #C7D8E6;
+  text-decoration: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  transition: color 180ms ease;
+}
+
+html body .auth-shell a.auth-footer-link:hover {
+  color: #FFFFFF;
+}
+
+html body .auth-shell a.auth-footer-link-gold {
+  color: #F3DDA9;
+  font-weight: 500;
+}
+
+html body .auth-shell a.auth-footer-link-gold:hover {
+  color: #FFFFFF;
+}
+
+@media (max-width: 1023px) {
+  .auth-main {
+    padding: 12px 20px 32px;
+    align-items: flex-start;
+  }
+  .auth-split-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    max-width: 520px;
+    margin: 0 auto;
+  }
+  .auth-shell .kintsugi-heart-wrapper {
+    width: 132px;
+    height: 116px;
+  }
+  .auth-heart-stage {
+    margin-bottom: 6px;
+  }
+  .auth-shell .auth-brand-headline {
+    font-size: 2.05rem;
+  }
+  .auth-shell .auth-brand-cursive {
+    font-size: 1.7rem;
+    margin-bottom: 10px;
+  }
+  .auth-editorial-flourish {
+    margin-bottom: 10px;
+  }
+  .auth-aside-note {
+    display: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .auth-topbar {
+    padding: 14px 16px 6px;
+  }
+  .auth-topbar-portal-tag {
+    display: none;
+  }
+  .auth-main {
+    padding: 8px 16px 28px;
+  }
+  .auth-card {
+    padding: 24px 20px;
+    border-radius: 1.25rem;
+  }
+  .auth-card-title {
+    font-size: 1.4rem;
+  }
+}
+
+@keyframes kintsugiOnceFrag1 {
+  0%   { transform: translate3d(-34px, -28px, 0) rotate(-14deg); }
+  100% { transform: translate3d(0px, 0px, 0) rotate(0deg); }
+}
+@keyframes kintsugiOnceFrag2 {
+  0%   { transform: translate3d(34px, -28px, 0) rotate(13deg); }
+  100% { transform: translate3d(0px, 0px, 0) rotate(0deg); }
+}
+@keyframes kintsugiOnceFrag3 {
+  0%   { transform: translate3d(-44px, -2px, 0) rotate(-10deg); }
+  100% { transform: translate3d(0px, 0px, 0) rotate(0deg); }
+}
+@keyframes kintsugiOnceFrag4 {
+  0%   { transform: translate3d(0px, -20px, 0) rotate(9deg); }
+  100% { transform: translate3d(0px, 0px, 0) rotate(0deg); }
+}
+@keyframes kintsugiOnceFrag5 {
+  0%   { transform: translate3d(44px, -2px, 0) rotate(11deg); }
+  100% { transform: translate3d(0px, 0px, 0) rotate(0deg); }
+}
+@keyframes kintsugiOnceFrag6 {
+  0%   { transform: translate3d(0px, 28px, 0) rotate(-7deg); }
+  100% { transform: translate3d(0px, 0px, 0) rotate(0deg); }
+}
+@keyframes kintsugiOnceSeams {
+  0%, 45% { opacity: 0; }
+  100%    { opacity: 1; }
+}
+@keyframes kintsugiOnceGlow {
+  0%   { opacity: 0.35; transform: scale(0.9); }
+  100% { opacity: 0.92; transform: scale(1.04); }
+}
+@keyframes kintsugiOnceCenterAura {
+  0%, 25% { opacity: 0.16; transform: scale(0.76); }
+  100%    { opacity: 0.95; transform: scale(1.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-shell *,
+  .kintsugi-heart-once * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .kintsugi-heart-once .kintsugi-frag {
+    transform: none !important;
+  }
+  .kintsugi-heart-once .kintsugi-assembled-seams,
+  .kintsugi-heart-once .kintsugi-center-illumination {
+    opacity: 1 !important;
+  }
+}
+
 /* Standardised Surface Panels matching Images 2 & 3 */
 .ivory-panel {
   background: rgba(255, 255, 255, 0.90);
