@@ -13,6 +13,10 @@ export const AuthProvider = ({ children }) => {
     }
   });
 
+  const [demoSessionFlag, setDemoSessionFlag] = useState(
+    () => localStorage.getItem('ff_demo_session') === 'true'
+  );
+
   // If a token is in localStorage, start with loading=true until verified with /api/auth/me
   const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('ff_token')));
 
@@ -31,12 +35,18 @@ export const AuthProvider = ({ children }) => {
         if (isMounted) {
           setUser(data);
           localStorage.setItem('ff_user', JSON.stringify(data));
+          if (data?.is_demo) {
+            localStorage.setItem('ff_demo_session', 'true');
+            setDemoSessionFlag(true);
+          }
         }
       })
       .catch(() => {
         if (isMounted) {
           localStorage.removeItem('ff_token');
           localStorage.removeItem('ff_user');
+          localStorage.removeItem('ff_demo_session');
+          setDemoSessionFlag(false);
           setUser(null);
         }
       })
@@ -57,6 +67,13 @@ export const AuthProvider = ({ children }) => {
       const { data } = await authApi.login({ email, password });
       localStorage.setItem('ff_token', data.access_token);
       localStorage.setItem('ff_user', JSON.stringify(data.user));
+      if (data.user?.is_demo) {
+        localStorage.setItem('ff_demo_session', 'true');
+        setDemoSessionFlag(true);
+      } else {
+        localStorage.removeItem('ff_demo_session');
+        setDemoSessionFlag(false);
+      }
       setUser(data.user);
       return data.user;
     } finally {
@@ -81,6 +98,8 @@ export const AuthProvider = ({ children }) => {
       });
       localStorage.setItem('ff_token', data.access_token);
       localStorage.setItem('ff_user', JSON.stringify(data.user));
+      localStorage.removeItem('ff_demo_session');
+      setDemoSessionFlag(false);
       setUser(data.user);
       return data.user;
     } finally {
@@ -94,6 +113,8 @@ export const AuthProvider = ({ children }) => {
       const { data } = await authApi.demoSession(role);
       localStorage.setItem('ff_token', data.access_token);
       localStorage.setItem('ff_user', JSON.stringify(data.user));
+      localStorage.setItem('ff_demo_session', 'true');
+      setDemoSessionFlag(true);
       setUser(data.user);
       return data.user;
     } finally {
@@ -109,6 +130,8 @@ export const AuthProvider = ({ children }) => {
     } finally {
       localStorage.removeItem('ff_token');
       localStorage.removeItem('ff_user');
+      localStorage.removeItem('ff_demo_session');
+      setDemoSessionFlag(false);
       setUser(null);
     }
   }, []);
@@ -137,6 +160,7 @@ export const AuthProvider = ({ children }) => {
     displayName,
     loading,
     isAuthenticated: Boolean(user),
+    isDemoSession: Boolean(user && (user.is_demo || demoSessionFlag)),
     isVictim: user?.role === 'victim',
     isInvestigator: user?.role === 'investigator' || user?.role === 'admin',
     isAdmin: user?.role === 'admin',

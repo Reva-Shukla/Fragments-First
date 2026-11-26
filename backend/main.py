@@ -7,7 +7,8 @@ import logging
 
 from app.core.config import settings
 from app.database.session import init_db
-from app.services.llm_service import llm_service
+from app.services.llm_service import llm_service, LLMServiceError
+from app.services.transcription_service import TranscriptionError
 
 # Import all API routers
 from app.routes.auth import router as auth_router
@@ -22,6 +23,8 @@ from app.routes.contradictions import router as contradictions_router
 from app.routes.timeline import router as timeline_router
 from app.routes.investigations import router as investigations_router
 from app.routes.reports import router as reports_router
+from app.routes.transcription import router as transcription_router
+from app.routes.audit_logs import router as audit_logs_router
 
 # Configure logging
 logging.basicConfig(
@@ -69,10 +72,56 @@ app.add_middleware(
 )
 
 
+# Structured LLM Error Handler — never exposes secrets, keys, or private statements
+@app.exception_handler(LLMServiceError)
+async def llm_exception_handler(request: Request, exc: LLMServiceError):
+    logger.warning(
+        "AI service error on %s %s (code=%s, status=%d)",
+        request.method,
+        request.url.path,
+        exc.error_code,
+        exc.status_code,
+    )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "detail": exc.safe_message,
+            "error_code": exc.error_code,
+            "ai_mode": "demo" if llm_service.is_demo_mode() else "live",
+        }
+    )
+
+
+# Structured Transcription Error Handler — never exposes audio, transcripts, headers, or secrets
+@app.exception_handler(TranscriptionError)
+async def transcription_exception_handler(request: Request, exc: TranscriptionError):
+    logger.warning(
+        "Transcription error on %s %s (code=%s, status=%d, category=%s, provider_http_status=%s, model=%s)",
+        request.method,
+        request.url.path,
+        exc.error_code,
+        exc.status_code,
+        exc.provider_error_category,
+        exc.provider_http_status,
+        exc.model,
+    )
+    payload = {
+        "detail": exc.safe_message,
+        "error_code": exc.error_code,
+    }
+    if exc.provider_error_category is not None:
+        payload["provider_error_category"] = exc.provider_error_category
+    if exc.provider_http_status is not None:
+        payload["provider_http_status"] = exc.provider_http_status
+    if exc.model is not None:
+        payload["model"] = exc.model
+    return JSONResponse(status_code=exc.status_code, content=payload)
+
+
 # Global Exception Handler
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    logger.error(f"Unhandled error processing {request.method} {request.url}: {exc}", exc_info=True)
+    logger.error("Unhandled error processing %s %s (%s)", request.method, request.url.path, exc.__class__.__name__)
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
@@ -90,6 +139,7 @@ def root():
         "version": settings.VERSION,
         "status": "operational",
         "demo_mode": llm_service.is_demo_mode(),
+        "ai_mode": "demo" if llm_service.is_demo_mode() else "live",
         "documentation": "/docs",
         "ethical_framework": "Trauma-informed legal communication; no deception scoring; preserved original statements."
     }
@@ -101,7 +151,9 @@ def health_check():
         "status": "healthy",
         "database": "connected",
         "llm_provider": settings.LLM_PROVIDER,
-        "demo_mode": llm_service.is_demo_mode()
+        "demo_mode": llm_service.is_demo_mode(),
+        "ai_mode": "demo" if llm_service.is_demo_mode() else "live",
+        "ai_configured": llm_service.is_configured(),
     }
 
 
@@ -118,6 +170,8 @@ app.include_router(contradictions_router, prefix=settings.API_V1_STR)
 app.include_router(timeline_router, prefix=settings.API_V1_STR)
 app.include_router(investigations_router, prefix=settings.API_V1_STR)
 app.include_router(reports_router, prefix=settings.API_V1_STR)
+app.include_router(transcription_router, prefix=settings.API_V1_STR)
+app.include_router(audit_logs_router, prefix=settings.API_V1_STR)
 
 
 if __name__ == "__main__":

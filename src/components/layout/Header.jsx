@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { 
   Menu, 
   Bell, 
@@ -8,22 +8,24 @@ import {
   ChevronDown, 
   FolderGit2,
   Check,
-  LogOut
+  LogOut,
+  Sparkles
 } from 'lucide-react';
 import { useCase } from '../../context/CaseContext';
 import { useAuth } from '../../context/AuthContext';
 
 export const Header = ({ onMenuClick }) => {
   const navigate = useNavigate();
-  const { cases, currentCase, selectCase } = useCase();
-  const { currentUser, logout } = useAuth();
+  const location = useLocation();
+  const { cases, currentCase, selectCase, auditLogs } = useCase();
+  const { currentUser, logout, isDemoSession } = useAuth();
   const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [showCaseMenu, setShowCaseMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
 
   const handleLogout = async () => {
     await logout();
-    navigate('/login');
+    navigate(location.pathname.startsWith('/professional') ? '/professional/login' : '/authority/login');
   };
 
   return (
@@ -95,6 +97,17 @@ export const Header = ({ onMenuClick }) => {
           <span className="w-2 h-2 rounded-full bg-[#294D6B] animate-pulse" />
           <span className="tracking-wide">NTP GPS SYNC: ACTIVE (±0.2ms)</span>
         </div>
+
+        {/* Subtle Demo Environment Indicator */}
+        {isDemoSession && (
+          <div
+            id="professional-demo-banner"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#FAF6EF] border border-[#C5A77B]/60 text-[11px] font-mono font-semibold text-[#8E6E3C] shadow-2xs"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#C5A77B] shrink-0" />
+            <span>Demo Environment — Fictional Data</span>
+          </div>
+        )}
       </div>
 
       {/* Right Controls: Role Switcher, Clearance Badge, Notifications */}
@@ -169,39 +182,31 @@ export const Header = ({ onMenuClick }) => {
               onClick={() => setShowNotifications(false)}
             >
               <div className="flex items-center justify-between pb-2 border-b border-[#D8D2C6] mb-2">
-                <span className="font-serif-clean font-bold text-[#172D46]">Investigation Feed</span>
+                <span className="font-serif-clean font-bold text-[#172D46]">Audit Activity Feed</span>
                 <span className="text-[10px] font-sans font-bold text-[#172D46] bg-[#C5A77B] px-2 py-0.5 rounded-full border border-[#A88A5E]">
-                  3 NEW ALERTS
+                  {Math.min(auditLogs.length, 3)} RECENT
                 </span>
               </div>
               <div className="space-y-2">
-                <div className="p-2.5 bg-white rounded-xl border border-[#D8D2C6] hover:border-[#294D6B] transition-colors shadow-2xs">
-                  <div className="flex items-center justify-between text-[10px] text-[#8E6E3C] font-mono font-bold">
-                    <span>CAD VS CCTV LAG</span>
-                    <span className="font-sans text-[10px] text-[#5E7A91]">12m ago</span>
+                {auditLogs.length === 0 ? (
+                  <div className="p-3 text-center text-[11px] text-[#5E7A91]">
+                    No recent case audit events.
                   </div>
-                  <p className="text-[11px] text-[#233B54] mt-1 leading-relaxed font-sans">
-                    SCADA Gate W-3 relay delay of 42s confirmed by Cam 14 crowd bottleneck.
-                  </p>
-                </div>
-                <div className="p-2.5 bg-white rounded-xl border border-[#D8D2C6] hover:border-[#294D6B] transition-colors shadow-2xs">
-                  <div className="flex items-center justify-between text-[10px] text-[#294D6B] font-mono font-bold">
-                    <span>VICTIM CONCURRENCE</span>
-                    <span className="font-sans text-[10px] text-[#5E7A91]">1h ago</span>
-                  </div>
-                  <p className="text-[11px] text-[#233B54] mt-1 leading-relaxed font-sans">
-                    Witness-A electronically confirmed reconstructed statement v2.0 via legal portal.
-                  </p>
-                </div>
-                <div className="p-2.5 bg-white rounded-xl border border-[#D8D2C6] shadow-2xs">
-                  <div className="flex items-center justify-between text-[10px] text-[#5E7A91] font-mono font-bold">
-                    <span>CUSTODY SEALED</span>
-                    <span className="font-sans text-[10px] text-[#5E7A91]">3h ago</span>
-                  </div>
-                  <p className="text-[11px] text-[#233B54] mt-1 leading-relaxed font-sans">
-                    Hospital ER HL7 trauma intake record signed into vault by Legal Liaison Patel.
-                  </p>
-                </div>
+                ) : (
+                  auditLogs.slice(0, 3).map((log) => (
+                    <div key={log.id} className="p-2.5 bg-white rounded-xl border border-[#D8D2C6] hover:border-[#294D6B] transition-colors shadow-2xs">
+                      <div className="flex items-center justify-between text-[10px] text-[#294D6B] font-mono font-bold">
+                        <span>{log.actionType}</span>
+                        <span className="font-sans text-[10px] text-[#5E7A91]">
+                          {log.timestamp ? new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Logged'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#233B54] mt-1 leading-relaxed font-sans line-clamp-2">
+                        {log.details}
+                      </p>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}

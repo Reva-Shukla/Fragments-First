@@ -94,6 +94,7 @@ def seed_demo_data(db: Session) -> dict:
 
     # 3. Provision Demo Case 1: Industrial SCADA Incident (Simulated)
     case_1 = db.query(Case).filter(
+        Case.victim_id == victim.id,
         Case.title == "Industrial SCADA Anomaly & Substation Outage (Simulated)"
     ).first()
     if not case_1:
@@ -107,37 +108,48 @@ def seed_demo_data(db: Session) -> dict:
             status="in_progress",
             victim_id=victim.id,
             investigator_id=investigator.id,
+            patient_consent_granted=True,
+            patient_consent_revoked=False,
+            patient_consent_scope="approved_only",
+            patient_consent_expires_at=now + timedelta(days=30),
             created_at=now - timedelta(days=3),
             updated_at=now - timedelta(hours=6),
         )
         db.add(case_1)
         db.commit()
         db.refresh(case_1)
-    else:
-        case_1.victim_id = victim.id
-        case_1.investigator_id = investigator.id
+    elif case_1.patient_consent_expires_at is None:
+        case_1.patient_consent_expires_at = now + timedelta(days=30)
         db.commit()
 
     # 4. Provision Demo Case 2: Metropolitan Transit Signal Discrepancy (Simulated)
     case_2 = db.query(Case).filter(
+        Case.victim_id == victim.id,
         Case.title == "Metropolitan Transit Signal Discrepancy (Simulated)"
     ).first()
     if not case_2:
         case_2 = Case(
             title="Metropolitan Transit Signal Discrepancy (Simulated)",
             description=(
-                "Simulated intake regarding anomalous track sensor telemetry and emergency braking activation "
-                "along the Central Transit Line concourse."
+                "Simulated medico-legal intake regarding emergency braking activation, concourse crowd "
+                "evacuation injury, and track sensor telemetry along the Central Transit Line."
             ),
-            status="open",
+            status="review",
             victim_id=victim.id,
             investigator_id=investigator.id,
+            patient_consent_granted=True,
+            patient_consent_revoked=False,
+            patient_consent_scope="all_submitted",
+            patient_consent_expires_at=now + timedelta(days=30),
             created_at=now - timedelta(days=1),
             updated_at=now - timedelta(hours=2),
         )
         db.add(case_2)
         db.commit()
         db.refresh(case_2)
+    elif case_2.patient_consent_expires_at is None:
+        case_2.patient_consent_expires_at = now + timedelta(days=30)
+        db.commit()
 
     # 5. Provision Statements for Case 1
     # Statement 1A: Submitted and finalized witness statement
@@ -536,48 +548,392 @@ def seed_demo_data(db: Session) -> dict:
         db.add(hypo)
         db.commit()
 
-    # 12. Provision Tamper-evident Audit Logs
-    existing_logs = db.query(AuditLog).filter(AuditLog.target_type == "Case", AuditLog.target_id == case_1.id).count()
-    if existing_logs == 0:
-        logs = [
+    # 12. Provision Tamper-evident Audit Logs & Consent History for Case 1
+    case_1_consent_log = db.query(AuditLog).filter(
+        AuditLog.target_type == "Case",
+        AuditLog.target_id == case_1.id,
+        AuditLog.action == "CASE_CONSENT_UPDATED"
+    ).first()
+    if not case_1_consent_log:
+        existing_case_1_created = db.query(AuditLog).filter(
+            AuditLog.target_type == "Case",
+            AuditLog.target_id == case_1.id,
+            AuditLog.action == "CASE_CREATED"
+        ).first()
+        logs = []
+        if not existing_case_1_created:
+            logs.extend([
+                AuditLog(
+                    action="CASE_CREATED",
+                    target_type="Case",
+                    target_id=case_1.id,
+                    user_id=victim.id,
+                    details=f"Demo Case '{case_1.title}' initialized by patient participant.",
+                    ip_address="127.0.0.1",
+                    timestamp=now - timedelta(days=3),
+                ),
+                AuditLog(
+                    action="STATEMENT_SUBMITTED",
+                    target_type="Statement",
+                    target_id=stmt_submitted.id,
+                    user_id=victim.id,
+                    details="Formal narrative v1.0 submitted and digitally consented.",
+                    ip_address="127.0.0.1",
+                    timestamp=now - timedelta(days=2, hours=4),
+                ),
+                AuditLog(
+                    action="RECONSTRUCTION_APPROVED",
+                    target_type="Reconstruction",
+                    target_id=recon.id,
+                    user_id=victim.id,
+                    details="Patient reviewed and approved AI chronological reconstruction.",
+                    ip_address="127.0.0.1",
+                    timestamp=now - timedelta(days=1, hours=8),
+                ),
+                AuditLog(
+                    action="EVIDENCE_CORROBORATED",
+                    target_type="Verification",
+                    target_id=ver_1.id,
+                    user_id=investigator.id,
+                    details="Professional Det. Vance verified Claim #1 against SCADA telemetry.",
+                    ip_address="127.0.0.1",
+                    timestamp=now - timedelta(days=1, hours=6),
+                ),
+            ])
+        logs.extend([
             AuditLog(
-                action="CASE_CREATED",
+                action="CASE_INVESTIGATOR_ASSIGNED",
                 target_type="Case",
                 target_id=case_1.id,
                 user_id=victim.id,
-                details=f"Demo Case '{case_1.title}' initialized by victim participant.",
+                details=f"Patient authorized and assigned {settings.DEMO_INVESTIGATOR_NAME} to Case #{case_1.id}.",
                 ip_address="127.0.0.1",
-                timestamp=now - timedelta(days=3),
+                timestamp=now - timedelta(days=2, hours=2),
             ),
             AuditLog(
-                action="STATEMENT_SUBMITTED",
-                target_type="Statement",
-                target_id=stmt_submitted.id,
+                action="CASE_CONSENT_UPDATED",
+                target_type="Case",
+                target_id=case_1.id,
                 user_id=victim.id,
-                details="Formal witness statement v1.0 submitted and digitally consented.",
+                details="Patient granted sharing consent: granted=True, revoked=False, scope=approved_only (30 days).",
                 ip_address="127.0.0.1",
-                timestamp=now - timedelta(days=2, hours=4),
+                timestamp=now - timedelta(days=1, hours=7),
             ),
-            AuditLog(
-                action="RECONSTRUCTION_APPROVED",
-                target_type="Reconstruction",
-                target_id=recon.id,
-                user_id=victim.id,
-                details="Victim reviewed and approved AI chronological reconstruction.",
-                ip_address="127.0.0.1",
-                timestamp=now - timedelta(days=1, hours=8),
-            ),
-            AuditLog(
-                action="EVIDENCE_CORROBORATED",
-                target_type="Verification",
-                target_id=ver_1.id,
-                user_id=investigator.id,
-                details="Investigator Det. Vance verified Claim #1 against SCADA telemetry.",
-                ip_address="127.0.0.1",
-                timestamp=now - timedelta(days=1, hours=6),
-            ),
-        ]
+        ])
         db.add_all(logs)
+        db.commit()
+
+    # 13. Enrich Demo Case 2 (Metropolitan Transit Signal Discrepancy) Idempotently
+    stmt_2 = db.query(Statement).filter(
+        Statement.case_id == case_2.id,
+        Statement.is_draft == False,
+        Statement.version == 1
+    ).first()
+    if not stmt_2:
+        stmt_2 = Statement(
+            case_id=case_2.id,
+            victim_id=victim.id,
+            original_text=(
+                "I was standing near West Gate 3 on the Central Transit concourse at roughly 18:40 when the train "
+                "triggered emergency braking. The overhead concourse lights flickered and the platform turnstiles "
+                "locked shut. I fell against the handrail and hurt my left shoulder, and the EMS crew reached me "
+                "about ten minutes later after someone called 911."
+            ),
+            is_draft=False,
+            version=1,
+            status="approved",
+            created_at=now - timedelta(hours=20),
+            updated_at=now - timedelta(hours=10),
+        )
+        db.add(stmt_2)
+        db.commit()
+        db.refresh(stmt_2)
+
+    stmt_2_draft = db.query(Statement).filter(
+        Statement.case_id == case_2.id,
+        Statement.is_draft == True
+    ).first()
+    if not stmt_2_draft:
+        stmt_2_draft = Statement(
+            case_id=case_2.id,
+            victim_id=victim.id,
+            original_text=(
+                "[CONFIDENTIAL PRIVATE DRAFT — NOT SUBMITTED]\n"
+                "Follow-up note for my own reference: my outpatient physiotherapy referral was scheduled for next Tuesday."
+            ),
+            is_draft=True,
+            version=2,
+            status="draft",
+            created_at=now - timedelta(hours=8),
+            updated_at=now - timedelta(hours=6),
+        )
+        db.add(stmt_2_draft)
+        db.commit()
+
+    recon_2 = db.query(Reconstruction).filter(Reconstruction.statement_id == stmt_2.id).first()
+    if not recon_2:
+        recon_2 = Reconstruction(
+            statement_id=stmt_2.id,
+            case_id=case_2.id,
+            reconstructed_statement=(
+                "At approximately 18:40 UTC on the Central Transit Line concourse near West Gate 3, an emergency "
+                "braking event occurred concurrently with concourse lighting fluctuation and turnstile lock engagement. "
+                "The patient sustained a left shoulder contusion after falling against a handrail. Emergency dispatch "
+                "logged a 911 call and EMS Unit 14 arrived for triage at 18:49 UTC."
+            ),
+            unclear_portions=[
+                "Exact trigger causing the platform turnstile lock state during braking",
+            ],
+            missing_information=[
+                "Track circuit relay maintenance log prior to 18:35 UTC",
+            ],
+            preserved_uncertainties=[
+                "Exact elapsed time before EMS arrival (estimated ~10 minutes by patient; 9 minutes per CAD log)",
+            ],
+            ai_source="demo",
+            requires_victim_review=False,
+            is_approved=True,
+            victim_feedback="Reviewed and approved for clinical and medico-legal coordination.",
+            approved_at=now - timedelta(hours=10),
+            created_at=now - timedelta(hours=16),
+            updated_at=now - timedelta(hours=10),
+        )
+        db.add(recon_2)
+        db.commit()
+        db.refresh(recon_2)
+
+    cad_filename = "demo_transit_cad_dispatch.txt"
+    cad_path = os.path.join(settings.UPLOAD_DIR, cad_filename)
+    if not os.path.exists(cad_path):
+        with open(cad_path, "w", encoding="utf-8") as f:
+            f.write(
+                "DISPATCH CAD LOG: INC-2026-8841 (SIMULATED)\n"
+                "18:40:11 UTC - TRAIN BRAKE ACTIVATION / TRACK SECTOR C-3\n"
+                "18:41:05 UTC - 911 CALL RECEIVED (CONCOURSE PASSENGER INJURY)\n"
+                "18:49:18 UTC - EMS UNIT 14 ON SCENE AT WEST GATE 3\n"
+            )
+
+    ev_3 = db.query(Evidence).filter(Evidence.case_id == case_2.id, Evidence.filename == cad_filename).first()
+    if not ev_3:
+        ev_3 = Evidence(
+            case_id=case_2.id,
+            uploaded_by=investigator.id,
+            title="Central Transit 911 CAD & Track Telemetry Log (Simulated)",
+            filename=cad_filename,
+            original_filename="cad_transit_dispatch_8841.txt",
+            file_type="txt",
+            file_path=cad_path,
+            file_size=os.path.getsize(cad_path) if os.path.exists(cad_path) else 256,
+            extracted_text=(
+                "18:40:11 UTC TRAIN BRAKE ACTIVATION TRACK C-3; 18:41:05 UTC 911 CALL; 18:49:18 UTC EMS UNIT 14 ON SCENE."
+            ),
+            metadata_json={"source": "Transit CAD Dispatch", "classification": "DEMO_SIMULATION"},
+            created_at=now - timedelta(hours=18),
+        )
+        db.add(ev_3)
+        db.commit()
+        db.refresh(ev_3)
+
+    hl7_filename = "demo_ems_triage_hl7.json"
+    hl7_path = os.path.join(settings.UPLOAD_DIR, hl7_filename)
+    if not os.path.exists(hl7_path):
+        with open(hl7_path, "w", encoding="utf-8") as f:
+            f.write(
+                '{\n'
+                '  "record_type": "EMS_TRIAGE_HL7_SIMULATED",\n'
+                '  "unit": "EMS-14",\n'
+                '  "arrival_utc": "2026-10-25T18:49:18Z",\n'
+                '  "chief_complaint": "Left shoulder contusion following sudden transit deceleration",\n'
+                '  "turnstile_access_note": "West Gate 3 turnstiles remained closed; EMS entered via East Ramp B"\n'
+                '}\n'
+            )
+
+    ev_4 = db.query(Evidence).filter(Evidence.case_id == case_2.id, Evidence.filename == hl7_filename).first()
+    if not ev_4:
+        ev_4 = Evidence(
+            case_id=case_2.id,
+            uploaded_by=investigator.id,
+            title="EMS Unit 14 Clinical Triage Summary HL7 (Simulated)",
+            filename=hl7_filename,
+            original_filename="ems_unit14_triage_hl7.json",
+            file_type="json",
+            file_path=hl7_path,
+            file_size=os.path.getsize(hl7_path) if os.path.exists(hl7_path) else 320,
+            extracted_text=(
+                "EMS-14 arrived 18:49:18 UTC; Left shoulder contusion noted; West Gate 3 turnstiles remained closed."
+            ),
+            metadata_json={"source": "EMS Clinical HL7", "classification": "DEMO_SIMULATION"},
+            created_at=now - timedelta(hours=15),
+        )
+        db.add(ev_4)
+        db.commit()
+        db.refresh(ev_4)
+
+    claim_4 = db.query(Claim).filter(
+        Claim.statement_id == stmt_2.id,
+        Claim.claim_text.like("%emergency braking%")
+    ).first()
+    if not claim_4:
+        claim_4 = Claim(
+            statement_id=stmt_2.id,
+            case_id=case_2.id,
+            reconstruction_id=recon_2.id,
+            claim_text="Emergency braking occurred around 18:40 UTC and EMS reached the patient roughly 10 minutes later.",
+            original_excerpt="at roughly 18:40 when the train triggered emergency braking ... EMS crew reached me about ten minutes later",
+            people=["Patient", "EMS Unit 14"],
+            locations=["Central Transit Concourse", "West Gate 3"],
+            dates=["2026-10-25"],
+            times=["18:40:00", "18:49:18"],
+            events=["Emergency braking", "EMS triage arrival"],
+            actions=["911 emergency dispatch"],
+            uncertainty_notes="Patient estimated 10 minutes; CAD logs 9 minutes 7 seconds.",
+            is_approved=True,
+            created_at=now - timedelta(hours=14),
+        )
+        db.add(claim_4)
+        db.commit()
+        db.refresh(claim_4)
+
+    claim_5 = db.query(Claim).filter(
+        Claim.statement_id == stmt_2.id,
+        Claim.claim_text.like("%West Gate 3%")
+    ).first()
+    if not claim_5:
+        claim_5 = Claim(
+            statement_id=stmt_2.id,
+            case_id=case_2.id,
+            reconstruction_id=recon_2.id,
+            claim_text="Platform turnstiles at West Gate 3 locked shut during the power fluctuation.",
+            original_excerpt="the platform turnstiles locked shut",
+            people=["Concourse passengers"],
+            locations=["West Gate 3"],
+            dates=["2026-10-25"],
+            times=["18:40:11"],
+            events=["Turnstile lock engagement"],
+            actions=["Fail-safe lock activation"],
+            uncertainty_notes="EMS entered via East Ramp B because West Gate 3 remained closed.",
+            is_approved=True,
+            created_at=now - timedelta(hours=14),
+        )
+        db.add(claim_5)
+        db.commit()
+        db.refresh(claim_5)
+
+    if not db.query(Verification).filter(Verification.claim_id == claim_4.id).first():
+        db.add(Verification(
+            claim_id=claim_4.id,
+            case_id=case_2.id,
+            status="Supported",
+            explanation="CAD log confirms emergency braking at 18:40:11 UTC and EMS Unit 14 arrival at 18:49:18 UTC.",
+            evidence_ids=[ev_3.id, ev_4.id],
+            limitations=[],
+            human_review_required=False,
+            reviewer_id=investigator.id,
+            reviewer_notes="Corroborated by CAD and EMS timestamps.",
+            is_reviewed=True,
+            created_at=now - timedelta(hours=9),
+            updated_at=now - timedelta(hours=9),
+        ))
+
+    if not db.query(Verification).filter(Verification.claim_id == claim_5.id).first():
+        db.add(Verification(
+            claim_id=claim_5.id,
+            case_id=case_2.id,
+            status="Partially Supported",
+            explanation="EMS HL7 notes West Gate 3 turnstiles were closed on arrival; electrical lock cause requires facility relay audit.",
+            evidence_ids=[ev_4.id],
+            limitations=["Facility power relay log pending"],
+            human_review_required=True,
+            reviewer_id=investigator.id,
+            reviewer_notes="Confirmed gate closure; awaiting transit electrical relay dump.",
+            is_reviewed=False,
+            created_at=now - timedelta(hours=9),
+            updated_at=now - timedelta(hours=9),
+        ))
+    db.commit()
+
+    if db.query(Event).filter(Event.case_id == case_2.id).count() == 0:
+        db.add_all([
+            Event(
+                case_id=case_2.id,
+                description="Track Sector C-3 emergency braking activated; concourse lighting flicker reported.",
+                date_time_str="2026-10-25 18:40:11 UTC",
+                time_precision="exact",
+                source_type="evidence",
+                source_id=ev_3.id,
+                related_claim_ids=[claim_4.id, claim_5.id],
+                is_uncertain=False,
+            ),
+            Event(
+                case_id=case_2.id,
+                description="911 call received reporting concourse passenger shoulder injury.",
+                date_time_str="2026-10-25 18:41:05 UTC",
+                time_precision="exact",
+                source_type="evidence",
+                source_id=ev_3.id,
+                related_claim_ids=[claim_4.id],
+                is_uncertain=False,
+            ),
+            Event(
+                case_id=case_2.id,
+                description="EMS Unit 14 arrives via East Ramp B and completes initial left shoulder triage.",
+                date_time_str="2026-10-25 18:49:18 UTC",
+                time_precision="exact",
+                source_type="evidence",
+                source_id=ev_4.id,
+                related_claim_ids=[claim_4.id, claim_5.id],
+                is_uncertain=False,
+            ),
+        ])
+        db.commit()
+
+    if not db.query(Investigation).filter(Investigation.case_id == case_2.id).first():
+        db.add(Investigation(
+            case_id=case_2.id,
+            label="Simulated Hypothesis: Automatic Fail-Safe Turnstile Lockout During Track Braking",
+            hypothesis_text=(
+                "The concourse voltage sag triggered by Track Sector C-3 emergency braking engaged default fail-secure "
+                "turnstile locks at West Gate 3, delaying direct platform ingress until EMS rerouted via East Ramp B."
+            ),
+            supporting_evidence_ids=[ev_3.id, ev_4.id],
+            conflicting_evidence_ids=[],
+            assumptions=["West Gate 3 turnstiles share auxiliary breaker feed with Track C-3 signal relay"],
+            missing_information=["Transit electrical substation voltage sag trace for 18:40 UTC"],
+            is_counterfactual=False,
+            created_at=now - timedelta(hours=8),
+        ))
+        db.commit()
+
+    if db.query(AuditLog).filter(AuditLog.target_type == "Case", AuditLog.target_id == case_2.id).count() == 0:
+        db.add_all([
+            AuditLog(
+                action="CASE_CREATED",
+                target_type="Case",
+                target_id=case_2.id,
+                user_id=victim.id,
+                details=f"Demo Case '{case_2.title}' initialized by patient participant.",
+                ip_address="127.0.0.1",
+                timestamp=now - timedelta(days=1),
+            ),
+            AuditLog(
+                action="CASE_INVESTIGATOR_ASSIGNED",
+                target_type="Case",
+                target_id=case_2.id,
+                user_id=victim.id,
+                details=f"Patient authorized and assigned {settings.DEMO_INVESTIGATOR_NAME} to Case #{case_2.id}.",
+                ip_address="127.0.0.1",
+                timestamp=now - timedelta(hours=18),
+            ),
+            AuditLog(
+                action="CASE_CONSENT_UPDATED",
+                target_type="Case",
+                target_id=case_2.id,
+                user_id=victim.id,
+                details="Patient granted sharing consent: granted=True, revoked=False, scope=all_submitted (30 days).",
+                ip_address="127.0.0.1",
+                timestamp=now - timedelta(hours=12),
+            ),
+        ])
         db.commit()
 
     return {

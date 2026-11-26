@@ -22,6 +22,13 @@ from app.database.demo_seed import seed_demo_data
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
+
+def _serialize_user(user: User) -> UserResponse:
+    """Serializes User ORM model and marks preset demo identities without exposing credentials."""
+    resp = UserResponse.model_validate(user)
+    resp.is_demo = user.email in (settings.DEMO_VICTIM_EMAIL, settings.DEMO_INVESTIGATOR_EMAIL)
+    return resp
+
 # Allowed characters in usernames: letters, numbers, underscores, hyphens, dots
 _USERNAME_RE = re.compile(r"^[A-Za-z0-9_.\-]{2,50}$")
 
@@ -141,7 +148,7 @@ def register(user_in: UserCreate, request: Request, db: Session = Depends(get_db
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse.model_validate(user)
+        user=_serialize_user(user)
     )
 
 
@@ -231,7 +238,7 @@ def create_demo_session(
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse.model_validate(user)
+        user=_serialize_user(user)
     )
 
 
@@ -272,7 +279,7 @@ def login(
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse.model_validate(user)
+        user=_serialize_user(user)
     )
 
 
@@ -319,14 +326,14 @@ def login_form(
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        user=UserResponse.model_validate(user)
+        user=_serialize_user(user)
     )
 
 
 @router.get("/me", response_model=UserResponse)
 def get_me(current_user: User = Depends(get_current_user)):
     """Returns profile of currently authenticated user."""
-    return current_user
+    return _serialize_user(current_user)
 
 
 @router.post("/logout")

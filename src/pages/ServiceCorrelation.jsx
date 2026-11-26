@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   ReactFlow, 
   Controls, 
@@ -87,9 +87,15 @@ export const ServiceCorrelation = () => {
   const { currentCase } = useCase();
   const initialCorrelation = currentCase.correlationData || { nodes: [], edges: [] };
 
-  const [nodes, setNodes] = useState(initialCorrelation.nodes);
-  const [edges, setEdges] = useState(initialCorrelation.edges);
+  const [nodes, setNodes] = useState(initialCorrelation.nodes || []);
+  const [edges, setEdges] = useState(initialCorrelation.edges || []);
   const [selectedEntity, setSelectedEntity] = useState(null);
+
+  useEffect(() => {
+    const corr = currentCase?.correlationData || { nodes: [], edges: [] };
+    setNodes(corr.nodes || []);
+    setEdges(corr.edges || []);
+  }, [currentCase]);
 
   const onNodesChange = useCallback(
     (changes) => setNodes((nds) => applyNodeChanges(changes, nds)),

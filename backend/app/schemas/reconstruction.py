@@ -24,6 +24,7 @@ class ReconstructionResponse(BaseModel):
     unclear_portions: List[Any] = []
     missing_information: List[Any] = []
     preserved_uncertainties: List[Any] = []
+    ai_source: str = "demo"
     requires_victim_review: bool
     is_approved: bool
     victim_feedback: Optional[str] = None

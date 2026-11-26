@@ -1,5 +1,5 @@
-def test_generate_alternative_hypotheses(client, investigator_headers, victim_headers):
-    c_resp = client.post("/api/cases", json={"title": "Hypotheses Test Case"}, headers=victim_headers)
+def test_generate_alternative_hypotheses(client, investigator_headers, victim_headers, investigator_id):
+    c_resp = client.post("/api/cases", json={"title": "Hypotheses Test Case", "investigator_id": investigator_id}, headers=victim_headers)
     case_id = c_resp.json()["id"]
 
     s_resp = client.post(
@@ -22,8 +22,8 @@ def test_generate_alternative_hypotheses(client, investigator_headers, victim_he
     assert "missing_information" in hypotheses[0]
 
 
-def test_counterfactual_analysis(client, investigator_headers, victim_headers):
-    c_resp = client.post("/api/cases", json={"title": "Counterfactual Test Case"}, headers=victim_headers)
+def test_counterfactual_analysis(client, investigator_headers, victim_headers, investigator_id):
+    c_resp = client.post("/api/cases", json={"title": "Counterfactual Test Case", "investigator_id": investigator_id}, headers=victim_headers)
     case_id = c_resp.json()["id"]
 
     counter_resp = client.post(
@@ -41,8 +41,8 @@ def test_counterfactual_analysis(client, investigator_headers, victim_headers):
     assert "hypothesis_text" in counter_data
 
 
-def test_list_case_investigations(client, investigator_headers, victim_headers):
-    c_resp = client.post("/api/cases", json={"title": "List Investigations Case"}, headers=victim_headers)
+def test_list_case_investigations(client, investigator_headers, victim_headers, investigator_id):
+    c_resp = client.post("/api/cases", json={"title": "List Investigations Case", "investigator_id": investigator_id}, headers=victim_headers)
     case_id = c_resp.json()["id"]
 
     # Generate one hypothesis and one counterfactual

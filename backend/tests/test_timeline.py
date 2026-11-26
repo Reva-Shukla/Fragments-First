@@ -1,5 +1,5 @@
-def test_timeline_generation(client, investigator_headers, victim_headers):
-    c_resp = client.post("/api/cases", json={"title": "Timeline Test Case"}, headers=victim_headers)
+def test_timeline_generation(client, investigator_headers, victim_headers, investigator_id):
+    c_resp = client.post("/api/cases", json={"title": "Timeline Test Case", "investigator_id": investigator_id}, headers=victim_headers)
     case_id = c_resp.json()["id"]
 
     s_resp = client.post(
@@ -20,8 +20,8 @@ def test_timeline_generation(client, investigator_headers, victim_headers):
     assert "description" in first_event
 
 
-def test_add_custom_timeline_event(client, investigator_headers, victim_headers):
-    c_resp = client.post("/api/cases", json={"title": "Custom Event Case"}, headers=victim_headers)
+def test_add_custom_timeline_event(client, investigator_headers, victim_headers, investigator_id):
+    c_resp = client.post("/api/cases", json={"title": "Custom Event Case", "investigator_id": investigator_id}, headers=victim_headers)
     case_id = c_resp.json()["id"]
 
     event_payload = {

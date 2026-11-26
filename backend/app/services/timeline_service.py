@@ -1,5 +1,5 @@
 from typing import Dict, Any, List
-from app.services.llm_service import llm_service
+from app.services.llm_service import llm_service, LLMResponseFormatError
 
 
 class TimelineService:
@@ -86,11 +86,17 @@ Evidence to Corroborate:
         result = llm_service.generate_json(
             prompt=prompt,
             system_instruction=cls.ETHICAL_SYSTEM_INSTRUCTION,
-            demo_fallback=demo_fallback
+            demo_fallback=demo_fallback,
+            required_keys=["events"],
         )
 
-        events = result.get("events", [])
+        is_live = result.get("_meta", {}).get("source") == "live"
+        events = result.get("events")
         if not isinstance(events, list) or not events:
+            if is_live:
+                raise LLMResponseFormatError(
+                    "Live AI timeline response did not contain a valid non-empty 'events' list."
+                )
             events = demo_fallback["events"]
 
         valid_precisions = {"exact", "approximate", "unknown"}

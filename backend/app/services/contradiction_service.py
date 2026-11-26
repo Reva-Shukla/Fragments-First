@@ -1,6 +1,6 @@
 import uuid
 from typing import Dict, Any, List
-from app.services.llm_service import llm_service
+from app.services.llm_service import llm_service, LLMResponseFormatError
 
 
 class ContradictionService:
@@ -83,11 +83,17 @@ Case Evidence:
         result = llm_service.generate_json(
             prompt=prompt,
             system_instruction=cls.ETHICAL_SYSTEM_INSTRUCTION,
-            demo_fallback=demo_fallback
+            demo_fallback=demo_fallback,
+            required_keys=["contradictions"],
         )
 
-        contradictions = result.get("contradictions", [])
+        is_live = result.get("_meta", {}).get("source") == "live"
+        contradictions = result.get("contradictions")
         if not isinstance(contradictions, list):
+            if is_live:
+                raise LLMResponseFormatError(
+                    "Live AI contradiction response did not contain a valid 'contradictions' list."
+                )
             contradictions = demo_fallback["contradictions"]
 
         for item in contradictions:

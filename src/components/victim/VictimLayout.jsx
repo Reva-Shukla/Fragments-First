@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { 
   Home, 
@@ -11,23 +11,35 @@ import {
   HelpCircle, 
   LogOut, 
   Menu,
-  Heart
+  Heart,
+  Sparkles
 } from 'lucide-react';
 
-const NAV_ITEMS = [
-  { path: '/victim/dashboard', icon: Home, label: 'My Space' },
-  { path: '/victim/statement', icon: PenTool, label: 'My Statement' },
-  { path: '/victim/submissions', icon: FileCheck2, label: 'My Submissions' },
-  { path: '/victim/redaction', icon: ShieldCheck, label: 'Redaction Studio' },
-  { path: '/victim/receipts', icon: Receipt, label: 'Consent Receipts' },
-  { path: '/victim/privacy', icon: UserCheck, label: 'Privacy & Identity' },
-  { path: '/victim/help', icon: HelpCircle, label: 'Help & Guidance' },
+const NAV_BASE_ITEMS = [
+  { subpath: '/dashboard', icon: Home, label: 'Patient Dashboard' },
+  { subpath: '/statement', icon: PenTool, label: 'Health & Incident Narrative' },
+  { subpath: '/submissions', icon: FileCheck2, label: 'My Submissions' },
+  { subpath: '/redaction', icon: ShieldCheck, label: 'Supporting Records' },
+  { subpath: '/receipts', icon: Receipt, label: 'Privacy & Consent' },
+  { subpath: '/privacy', icon: UserCheck, label: 'Account Security' },
+  { subpath: '/help', icon: HelpCircle, label: 'Help & Resources' },
 ];
 
 export default function VictimLayout({ children }) {
-  const { displayName, logout } = useAuth();
+  const { displayName, logout, isDemoSession } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Preserve whichever prefix the user navigated with (/patient or /victim)
+  const isPatientPrefix = location.pathname.startsWith('/patient');
+  const basePrefix = isPatientPrefix ? '/patient' : '/victim';
+
+  const navItems = NAV_BASE_ITEMS.map((item) => ({
+    ...item,
+    path: `${basePrefix}${item.subpath}`,
+    altPath: `${isPatientPrefix ? '/victim' : '/patient'}${item.subpath}`,
+  }));
 
   const handleLogout = async () => {
     await logout();
@@ -43,8 +55,8 @@ export default function VictimLayout({ children }) {
             <Heart className="w-4 h-4 stroke-[2]" />
           </div>
           <div>
-            <div className="sidebar-brand-name">Fragment First</div>
-            <div className="sidebar-brand-tagline">Trauma-Informed Space</div>
+            <div className="sidebar-brand-name">Fragments First</div>
+            <div className="sidebar-brand-tagline">Medico-Legal Care Navigation</div>
           </div>
         </div>
       </div>
@@ -53,22 +65,23 @@ export default function VictimLayout({ children }) {
       <div className="sidebar-user">
         <div className="flex items-center gap-2 mb-1">
           <div className="w-2 h-2 rounded-full bg-[#C5A77B] animate-pulse" />
-          <div className="sidebar-username">{displayName || 'Private Account'}</div>
+          <div className="sidebar-username">{displayName || 'Private Patient Account'}</div>
         </div>
         <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#294D6B]/50 border border-[#C5A77B]/40">
-          <span className="sidebar-role-badge">Protected Victim Account</span>
+          <span className="sidebar-role-badge">Protected Patient Space</span>
         </div>
       </div>
 
       {/* Navigation Items */}
       <div className="sidebar-nav">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
+          const isActive = location.pathname === item.path || location.pathname === item.altPath;
           return (
             <NavLink
-              key={item.path}
+              key={item.subpath}
               to={item.path}
-              className={({ isActive }) => `sidebar-nav-item${isActive ? ' active' : ''}`}
+              className={`sidebar-nav-item${isActive ? ' active' : ''}`}
               onClick={() => setSidebarOpen(false)}
             >
               <Icon className="w-4 h-4 shrink-0 text-[#C5A77B]" />
@@ -82,8 +95,14 @@ export default function VictimLayout({ children }) {
       <div className="sidebar-footer">
         <button
           id="sidebar-logout-btn"
-          className="btn btn-ghost btn-sm"
-          style={{ width: '100%', justifyContent: 'flex-start', color: '#FCFBF9', borderColor: 'rgba(143, 175, 196, 0.3)' }}
+          className="btn btn-sm"
+          style={{
+            width: '100%',
+            justifyContent: 'flex-start',
+            backgroundColor: 'rgba(255, 255, 255, 0.08)',
+            color: '#FCFBF9',
+            borderColor: 'rgba(143, 175, 196, 0.35)',
+          }}
           onClick={handleLogout}
         >
           <LogOut className="w-4 h-4 text-[#8FAFC4]" />
@@ -111,7 +130,7 @@ export default function VictimLayout({ children }) {
             <div className="w-6 h-6 rounded-lg bg-[#294D6B] border border-[#C5A77B]/60 flex items-center justify-center text-[#C5A77B]">
               <Heart className="w-3.5 h-3.5" />
             </div>
-            <span className="font-brand text-sm font-semibold text-white">Fragment First</span>
+            <span className="font-brand text-sm font-semibold text-white">Fragments First</span>
           </div>
           <button
             id="mobile-menu-btn"
@@ -129,6 +148,15 @@ export default function VictimLayout({ children }) {
 
         {/* Main Content Area */}
         <main className="victim-main page-enter relative z-10">
+          {isDemoSession && (
+            <div
+              id="patient-demo-banner"
+              className="mb-5 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FAF6EF] border border-[#C5A77B]/60 text-[11px] font-mono font-medium text-[#8E6E3C] shadow-2xs"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#C5A77B] shrink-0" />
+              <span>Demo Environment — Fictional Data</span>
+            </div>
+          )}
           {children}
         </main>
       </div>

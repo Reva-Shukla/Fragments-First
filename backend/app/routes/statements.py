@@ -24,7 +24,14 @@ def submit_statement(
     """
     Submits an original fragmented statement or saves a draft.
     The original statement text is permanently preserved and never overwritten.
+    Professionals cannot author or modify patient statements.
     """
+    if current_user.role == "investigator":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Professionals cannot author or submit patient statements."
+        )
+
     case = db.query(Case).filter(Case.id == statement_in.case_id).first()
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
@@ -73,6 +80,7 @@ def get_case_statements(
     PRIVACY & ISOLATION ENFORCEMENT:
     Draft statements (is_draft=True or status='draft') are strictly private to the victim author.
     Investigators and third parties NEVER receive private drafts; they only see finalized, submitted records.
+    When patient_consent_scope is 'approved_only', investigators strictly see only approved statements.
     """
     case = db.query(Case).filter(Case.id == case_id).first()
     if not case:
@@ -82,7 +90,11 @@ def get_case_statements(
 
     query = db.query(Statement).filter(Statement.case_id == case_id)
     # If the requester is an investigator or not the authoring victim, filter out private drafts
-    if current_user.role == "investigator" or (current_user.role != "admin" and current_user.id != case.victim_id):
+    if current_user.role == "investigator":
+        query = query.filter(Statement.is_draft == False, Statement.status != "draft")
+        if case.patient_consent_scope == "approved_only":
+            query = query.filter(Statement.status == "approved")
+    elif current_user.role != "admin" and current_user.id != case.victim_id:
         query = query.filter(Statement.is_draft == False, Statement.status != "draft")
 
     statements = query.order_by(Statement.version.asc()).all()
@@ -100,6 +112,7 @@ def get_statement(
     
     PRIVACY & ISOLATION ENFORCEMENT:
     Investigators cannot directly request a victim's private unsubmitted draft by ID.
+    Under 'approved_only' consent scope, unapproved statements are withheld from professionals.
     """
     statement = db.query(Statement).filter(Statement.id == statement_id).first()
     if not statement:
@@ -112,6 +125,13 @@ def get_statement(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Draft statements are private and accessible only to the author."
         )
+
+    if current_user.role == "investigator":
+        if statement.case.patient_consent_scope == "approved_only" and statement.status != "approved":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied: Only patient-approved statements are disclosed under current consent scope."
+            )
 
     return statement
 
@@ -127,7 +147,14 @@ def update_statement(
     """
     Updates an in-progress draft statement.
     If the statement was already finalized/submitted, a new version is created to preserve immutability.
+    Professionals cannot modify or author patient statements.
     """
+    if current_user.role == "investigator":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Professionals cannot edit or tamper with patient statements."
+        )
+
     statement = db.query(Statement).filter(Statement.id == statement_id).first()
     if not statement:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Statement not found")

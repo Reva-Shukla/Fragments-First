@@ -34,10 +34,10 @@ export const ClaimVerification = () => {
 
   const filteredClaims = claimsList.filter((claim) => {
     const matchesSearch = 
-      claim.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      claim.claimText.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      claim.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      claim.explanation.toLowerCase().includes(searchTerm.toLowerCase());
+      String(claim.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      String(claim.claimText || claim.claim_text || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      String(claim.category || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      String(claim.explanation || '').toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesStatus = statusFilter === 'ALL' || claim.status === statusFilter;
 
@@ -78,13 +78,13 @@ export const ClaimVerification = () => {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">4-Tier Claim Verification Matrix</h1>
+            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">4-Tier Claim &amp; Symptom Verification Matrix</h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#EAF1F7] border border-[#294D6B]/30 text-[#294D6B] font-mono text-[10px] font-semibold">
               EVIDENTIARY CORROBORATION
             </span>
           </div>
           <p className="text-xs text-[#5E7A91] mt-1">
-            Case Ref: <span className="text-[#294D6B] font-mono font-medium">{currentCase.id}</span> • Multi-agency evidentiary corroboration against physical & digital logs
+            Case Ref: <span className="text-[#294D6B] font-mono font-medium">{currentCase.id}</span> • Corroboration of patient claims and symptoms against physical, telemetry &amp; clinical records. Patient-reported documentation; not a medical diagnosis or legal determination.
           </p>
         </div>
 
@@ -142,11 +142,18 @@ export const ClaimVerification = () => {
 
       {/* Claims List */}
       <div className="space-y-4">
-        {filteredClaims.map((claim) => (
-          <div
-            key={claim.id}
-            className="bg-[#FCFBF9] border border-[#D8D2C6] hover:border-[#294D6B] rounded-2xl p-6 shadow-sm hover:shadow-md transition-all relative overflow-hidden group"
-          >
+        {filteredClaims.length === 0 ? (
+          <div className="bg-[#FCFBF9] border border-[#D8D2C6] rounded-2xl p-10 text-center text-[#5E7A91] font-sans text-xs">
+            <FileCheck2 className="w-8 h-8 text-[#8FAFC4] mx-auto mb-2 opacity-60" />
+            <h3 className="font-serif-clean text-base font-bold text-[#172D46]">No Claims Extracted</h3>
+            <p className="mt-1">No factual claims have been extracted from patient accounts for this docket yet.</p>
+          </div>
+        ) : (
+          filteredClaims.map((claim) => (
+            <div
+              key={claim.id}
+              className="bg-[#FCFBF9] border border-[#D8D2C6] hover:border-[#294D6B] rounded-2xl p-6 shadow-sm hover:shadow-md transition-all relative overflow-hidden group"
+            >
             <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#C5A77B]/40 to-transparent" />
 
             {/* Top row */}
@@ -161,7 +168,7 @@ export const ClaimVerification = () => {
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1.5 text-xs font-mono text-[#5E7A91]">
                   <span>Confidence:</span>
-                  <span className="text-[#172D46] font-semibold">{Math.round(claim.confidence * 100)}%</span>
+                  <span className="text-[#172D46] font-semibold">{Math.round((claim.confidence ?? 0.75) * 100)}%</span>
                 </div>
                 <Badge variant={claim.status} size="md">
                   {getStatusIcon(claim.status)}
@@ -204,9 +211,9 @@ export const ClaimVerification = () => {
             <div className="mt-4 pt-3 border-t border-[#D8D2C6]/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-mono text-[#5E7A91]">LINKED EVIDENCE:</span>
-                {claim.corroboratingEvidenceIds.length > 0 ? (
+                {(claim.corroboratingEvidenceIds || []).length > 0 ? (
                   <div className="flex flex-wrap gap-1">
-                    {claim.corroboratingEvidenceIds.map((evId) => (
+                    {(claim.corroboratingEvidenceIds || []).map((evId) => (
                       <span
                         key={evId}
                         className="px-2 py-0.5 bg-[#EAF1F7] text-[#294D6B] border border-[#294D6B]/30 rounded-md text-[10px] font-mono font-medium shadow-xs"
@@ -229,7 +236,7 @@ export const ClaimVerification = () => {
               </button>
             </div>
           </div>
-        ))}
+        )))}
       </div>
 
       {/* Adjust Claim Status Modal */}

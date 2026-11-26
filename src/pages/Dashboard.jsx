@@ -32,33 +32,33 @@ import { EthicalNoticeBanner } from '../components/common/EthicalNoticeBanner';
 
 export const Dashboard = () => {
   const navigate = useNavigate();
-  const { cases, currentCase, selectCase, auditLogs } = useCase();
+  const { cases, currentCase, selectCase, auditLogs, dashboardStats } = useCase();
   const { currentUser } = useAuth();
 
-  const totalAssigned = cases.length;
-  const activeCount = cases.filter(c => c.status === 'Active Investigation').length;
-  const verificationCount = cases.filter(c => c.status === 'Verification Phase').length;
+  const totalAssigned = dashboardStats?.assigned_cases_count ?? cases.length;
+  const activeCount = dashboardStats?.active_cases_count ?? cases.filter(c => c.status === 'Active Investigation').length;
+  const verificationCount = dashboardStats?.pending_reviews_count ?? cases.filter(c => c.status === 'Verification Phase').length;
   const completedCount = cases.filter(c => c.status === 'Completed').length;
 
-  // Chart data: Evidence types in strict Midnight Trust palette
-  const evidenceTypeData = [
-    { name: 'CAD / Sensor SCADA', count: 15, color: '#294D6B' }, // Steel Blue
-    { name: 'CCTV / Video Streams', count: 12, color: '#C5A77B' }, // Antique Gold
-    { name: '911 / Radio Audio', count: 8, color: '#8FAFC4' },    // Muted Blue
-    { name: 'Forensic Records', count: 6, color: '#172D46' },     // Midnight Navy
-    { name: 'Medical / ER HL7', count: 4, color: '#416B8E' }      // Supporting Slate Steel
-  ];
+  // Chart data: Evidence types derived from real database stats or graceful defaults
+  const evidenceTypeData = (dashboardStats?.evidence_by_type && dashboardStats.evidence_by_type.length > 0)
+    ? dashboardStats.evidence_by_type
+    : [
+        { name: 'Incident Logs', count: 0, color: '#294D6B' },
+        { name: 'Clinical / Dispatch', count: 0, color: '#C5A77B' },
+        { name: 'Patient Accounts', count: 0, color: '#8FAFC4' },
+      ];
 
-  // Chart data: Verification throughput (Steel Blue Corroborated vs Antique Gold Discrepancies)
-  const verificationThroughput = [
-    { day: 'Mon', claimsCorroborated: 8, discrepancies: 2 },
-    { day: 'Tue', claimsCorroborated: 12, discrepancies: 4 },
-    { day: 'Wed', claimsCorroborated: 15, discrepancies: 1 },
-    { day: 'Thu', claimsCorroborated: 11, discrepancies: 3 },
-    { day: 'Fri', claimsCorroborated: 19, discrepancies: 2 },
-    { day: 'Sat', claimsCorroborated: 6, discrepancies: 0 },
-    { day: 'Sun', claimsCorroborated: 9, discrepancies: 1 }
-  ];
+  // Chart data: Verification throughput derived from real database stats or graceful defaults
+  const verificationThroughput = (dashboardStats?.verification_throughput && dashboardStats.verification_throughput.length > 0)
+    ? dashboardStats.verification_throughput
+    : [
+        { day: 'Mon', claimsCorroborated: 0, discrepancies: 0 },
+        { day: 'Tue', claimsCorroborated: 0, discrepancies: 0 },
+        { day: 'Wed', claimsCorroborated: 0, discrepancies: 0 },
+        { day: 'Thu', claimsCorroborated: 0, discrepancies: 0 },
+        { day: 'Fri', claimsCorroborated: 0, discrepancies: 0 },
+      ];
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-10">
@@ -85,7 +85,7 @@ export const Dashboard = () => {
 
             {/* Description Text */}
             <p className="font-sans text-xs sm:text-sm text-[#5E7A91] leading-relaxed max-w-md font-medium">
-              Together, let's turn fragmented information into clarity and justice.
+              Together, let's turn fragmented patient accounts and multi-agency records into clarity and compassionate justice.
             </p>
           </div>
 
@@ -97,7 +97,7 @@ export const Dashboard = () => {
               className="px-5 py-2.5 rounded-full bg-[#294D6B] hover:bg-[#172D46] text-[#E8E4DC] font-sans text-xs sm:text-sm font-semibold flex items-center gap-2.5 shadow-[0_4px_16px_rgba(41,77,107,0.3)] hover:shadow-[0_6px_22px_rgba(23,45,70,0.4)] transition-all hover:-translate-y-0.5"
             >
               <Edit3 className="w-4 h-4 text-[#8FAFC4]" />
-              <span>Report an Incident</span>
+              <span>Assigned Cases</span>
               <ArrowRight className="w-4 h-4 text-[#E8E4DC]" />
             </button>
 
@@ -164,34 +164,34 @@ export const Dashboard = () => {
         <MetricCard
           title="Assigned Cases"
           value={totalAssigned}
-          change="+1 this week"
+          change={totalAssigned > 0 ? `${totalAssigned} active in scope` : "Awaiting assignment"}
           trend="neutral"
           icon={Briefcase}
-          subtitle="Assigned to your jurisdiction"
+          subtitle="Assigned to your credentials"
         />
         <MetricCard
           title="Active Investigations"
           value={activeCount}
-          change="2 priority cases"
+          change={activeCount > 0 ? `${activeCount} in progress` : "None active"}
           trend="up"
           icon={Activity}
-          subtitle="Sensor telemetry & timeline sync"
+          subtitle="Record intake & telemetry sync"
         />
         <MetricCard
           title="Pending Reviews"
-          value={verificationCount + 1}
-          change="3 in queue"
+          value={verificationCount}
+          change={verificationCount > 0 ? `${verificationCount} in review queue` : "Queue clear"}
           trend="down"
           icon={Clock}
           subtitle="Statement diff & corroboration"
         />
         <MetricCard
-          title="Completed Inquiries"
-          value={completedCount + 2}
-          change="100% custody sealed"
+          title="Patient-Approved Records"
+          value={dashboardStats?.approved_reconstructions_count ?? completedCount}
+          change="Patient-concurred"
           trend="up"
           icon={CheckCircle2}
-          subtitle="Legally verified & closed"
+          subtitle="Officially approved by patient"
         />
       </div>
 
@@ -320,7 +320,7 @@ export const Dashboard = () => {
               </div>
 
               <div className="px-3 py-1 rounded-full bg-[#EAF1F7] border border-[#8FAFC4]/60 text-xs font-bold text-[#294D6B] font-mono shadow-2xs">
-                45 Total
+                {dashboardStats?.supporting_records_count ?? evidenceTypeData.reduce((acc, curr) => acc + (curr.count || 0), 0)} Total
               </div>
             </div>
 
@@ -362,8 +362,10 @@ export const Dashboard = () => {
               {/* Center Info Badge */}
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                 <div className="w-16 h-16 rounded-full bg-[#F8F6F1] border-2 border-[#D8D2C6] flex flex-col items-center justify-center shadow-xs">
-                  <span className="font-mono text-2xl font-extrabold text-[#294D6B] leading-none">45</span>
-                  <span className="font-sans text-[9px] uppercase tracking-wider text-[#172D46] mt-0.5 font-bold">Streams</span>
+                  <span className="font-mono text-2xl font-extrabold text-[#294D6B] leading-none">
+                    {dashboardStats?.supporting_records_count ?? evidenceTypeData.reduce((acc, curr) => acc + (curr.count || 0), 0)}
+                  </span>
+                  <span className="font-sans text-[9px] uppercase tracking-wider text-[#172D46] mt-0.5 font-bold">Records</span>
                 </div>
               </div>
             </div>
@@ -435,43 +437,51 @@ export const Dashboard = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E8E4DC]">
-                {cases.map((c) => (
-                  <tr 
-                    key={c.id} 
-                    className={`hover:bg-[#F8F6F1]/80 transition-colors ${
-                      c.id === currentCase.id ? 'bg-[#E8E4DC]/40' : ''
-                    }`}
-                  >
-                    <td className="py-3.5 px-3.5 font-mono font-bold text-[#294D6B]">
-                      {c.id}
-                    </td>
-                    <td className="py-3.5 px-3.5">
-                      <div className="font-serif-clean font-bold text-[#172D46] text-xs line-clamp-1">{c.title}</div>
-                      <div className="text-[11px] text-[#5E7A91] mt-0.5 font-sans">{c.incidentType}</div>
-                    </td>
-                    <td className="py-3.5 px-3.5">
-                      <Badge variant={c.status} size="sm">
-                        {c.status}
-                      </Badge>
-                    </td>
-                    <td className="py-3.5 px-3.5">
-                      <Badge variant={c.priority} size="sm">
-                        {c.priority}
-                      </Badge>
-                    </td>
-                    <td className="py-3.5 px-3.5 text-right">
-                      <button
-                        onClick={() => {
-                          selectCase(c.id);
-                          navigate('/authority/statement-review');
-                        }}
-                        className="px-3.5 py-1 rounded-lg bg-white hover:bg-[#294D6B] text-[#294D6B] hover:text-[#E8E4DC] text-[11px] font-bold border border-[#D8D2C6] hover:border-[#294D6B] transition-all font-sans shadow-2xs"
-                      >
-                        Inspect
-                      </button>
+                {cases.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-[#5E7A91] font-sans">
+                      No cases currently assigned to your professional credentials.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  cases.map((c) => (
+                    <tr 
+                      key={c.id} 
+                      className={`hover:bg-[#F8F6F1]/80 transition-colors ${
+                        c.id === currentCase.id ? 'bg-[#E8E4DC]/40' : ''
+                      }`}
+                    >
+                      <td className="py-3.5 px-3.5 font-mono font-bold text-[#294D6B]">
+                        {c.displayId || c.id}
+                      </td>
+                      <td className="py-3.5 px-3.5">
+                        <div className="font-serif-clean font-bold text-[#172D46] text-xs line-clamp-1">{c.title}</div>
+                        <div className="text-[11px] text-[#5E7A91] mt-0.5 font-sans">{c.incidentType}</div>
+                      </td>
+                      <td className="py-3.5 px-3.5">
+                        <Badge variant={c.status} size="sm">
+                          {c.status}
+                        </Badge>
+                      </td>
+                      <td className="py-3.5 px-3.5">
+                        <Badge variant={c.priority} size="sm">
+                          {c.priority}
+                        </Badge>
+                      </td>
+                      <td className="py-3.5 px-3.5 text-right">
+                        <button
+                          onClick={() => {
+                            selectCase(c.id);
+                            navigate('/authority/statement-review');
+                          }}
+                          className="px-3.5 py-1 rounded-lg bg-white hover:bg-[#294D6B] text-[#294D6B] hover:text-[#E8E4DC] text-[11px] font-bold border border-[#D8D2C6] hover:border-[#294D6B] transition-all font-sans shadow-2xs"
+                        >
+                          Inspect
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -505,30 +515,36 @@ export const Dashboard = () => {
 
             {/* Audit Log Cards */}
             <div className="space-y-2.5 mt-4 overflow-y-auto max-h-[380px] pr-1">
-              {auditLogs.slice(0, 5).map((log) => (
-                <div 
-                  key={log.id} 
-                  className="p-3.5 rounded-xl bg-[#F8F6F1] hover:bg-white border border-[#D8D2C6] hover:border-[#294D6B]/50 text-xs transition-colors shadow-2xs"
-                >
-                  <div className="flex items-center justify-between text-[11px] mb-1 font-mono font-bold">
-                    <span className="text-[#294D6B]">
-                      {log.actionType}
-                    </span>
-                    <span className="text-[#5E7A91] font-mono text-[10px]">
-                      {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#233B54] line-clamp-2 leading-relaxed font-sans">
-                    {log.details}
-                  </p>
-                  <div className="mt-2 pt-1.5 border-t border-[#E8E4DC] flex items-center justify-between text-[10px] text-[#5E7A91] font-sans">
-                    <span className="font-semibold text-[#172D46]">{log.role}</span>
-                    <span className="font-mono font-bold text-[#172D46] bg-[#C5A77B] px-2 py-0.5 rounded border border-[#A88A5E]">
-                      Block #{log.blockNumber}
-                    </span>
-                  </div>
+              {auditLogs.length === 0 ? (
+                <div className="p-6 text-center text-xs text-[#5E7A91] font-sans">
+                  No audit activity recorded yet.
                 </div>
-              ))}
+              ) : (
+                auditLogs.slice(0, 5).map((log) => (
+                  <div 
+                    key={log.id} 
+                    className="p-3.5 rounded-xl bg-[#F8F6F1] hover:bg-white border border-[#D8D2C6] hover:border-[#294D6B]/50 text-xs transition-colors shadow-2xs"
+                  >
+                    <div className="flex items-center justify-between text-[11px] mb-1 font-mono font-bold">
+                      <span className="text-[#294D6B]">
+                        {log.actionType}
+                      </span>
+                      <span className="text-[#5E7A91] font-mono text-[10px]">
+                        {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#233B54] line-clamp-2 leading-relaxed font-sans">
+                      {log.details}
+                    </p>
+                    <div className="mt-2 pt-1.5 border-t border-[#E8E4DC] flex items-center justify-between text-[10px] text-[#5E7A91] font-sans">
+                      <span className="font-semibold text-[#172D46]">{log.role}</span>
+                      <span className="font-mono font-bold text-[#172D46] bg-[#C5A77B] px-2 py-0.5 rounded border border-[#A88A5E]">
+                        Block #{log.blockNumber}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>

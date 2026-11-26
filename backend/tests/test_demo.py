@@ -64,9 +64,11 @@ def test_demo_session_success_when_demo_mode_enabled(client, monkeypatch):
 
     # Verify access to /api/auth/me with the issued demo token
     v_token = v_data["access_token"]
+    assert v_data["user"]["is_demo"] is True
     me_resp = client.get("/api/auth/me", headers={"Authorization": f"Bearer {v_token}"})
     assert me_resp.status_code == 200
     assert me_resp.json()["email"] == settings.DEMO_VICTIM_EMAIL
+    assert me_resp.json()["is_demo"] is True
 
     # 2. Investigator Demo Session
     i_resp = client.post("/api/auth/demo-session", json={"role": "investigator"})
@@ -75,6 +77,7 @@ def test_demo_session_success_when_demo_mode_enabled(client, monkeypatch):
     assert "access_token" in i_data
     assert i_data["user"]["role"] == "investigator"
     assert i_data["user"]["email"] == settings.DEMO_INVESTIGATOR_EMAIL
+    assert i_data["user"]["is_demo"] is True
 
 
 def test_demo_invalid_role_rejected(client, monkeypatch):
@@ -162,5 +165,63 @@ def test_demo_seeder_idempotency():
         assert res1["victim_id"] == res2["victim_id"]
         assert res1["investigator_id"] == res2["investigator_id"]
         assert res1["case_1_id"] == res2["case_1_id"]
+        assert res1["case_2_id"] == res2["case_2_id"]
     finally:
         db.close()
+
+
+def test_demo_data_isolation_and_consent_enforcement(client, victim_headers, monkeypatch):
+    """Verifies real user data is isolated from demo accounts and demo consent enforcement works."""
+    monkeypatch.setattr(settings, "LOCAL_DEMO_MODE", True)
+
+    # Real user creates a case
+    real_case = client.post("/api/cases", json={"title": "Real User Private Case"}, headers=victim_headers).json()
+
+    # Real user should not see demo investigator in /api/users/investigators
+    real_inv_list = client.get("/api/users/investigators", headers=victim_headers).json()
+    assert all(u["email"] != settings.DEMO_INVESTIGATOR_EMAIL for u in real_inv_list)
+
+    # Start demo sessions
+    v_token = client.post("/api/auth/demo-session", json={"role": "victim"}).json()["access_token"]
+    i_token = client.post("/api/auth/demo-session", json={"role": "investigator"}).json()["access_token"]
+    dv_headers = {"Authorization": f"Bearer {v_token}"}
+    di_headers = {"Authorization": f"Bearer {i_token}"}
+
+    # Demo victim and demo investigator share the seeded fictional cases
+    dv_cases = client.get("/api/cases", headers=dv_headers).json()
+    di_cases = client.get("/api/cases", headers=di_headers).json()
+    dv_ids = {c["id"] for c in dv_cases}
+    di_ids = {c["id"] for c in di_cases}
+    seeded_ids = {
+        c["id"]
+        for c in dv_cases
+        if "(Simulated)" in c["title"]
+    }
+    assert len(seeded_ids) == 2
+    assert seeded_ids.issubset(dv_ids)
+    assert seeded_ids.issubset(di_ids)
+
+    # Demo investigator CANNOT access the real user's case
+    assert real_case["id"] not in di_ids
+    assert client.get(f"/api/cases/{real_case['id']}", headers=di_headers).status_code == 403
+
+    # Demo victim can see their evidence/reconstructions/activity, and revoking consent blocks demo investigator
+    case_2 = next(c for c in dv_cases if "Metropolitan Transit" in c["title"])
+    assert len(client.get(f"/api/evidence/case/{case_2['id']}", headers=dv_headers).json()["items"]) >= 2
+    assert len(client.get(f"/api/cases/{case_2['id']}/activity", headers=dv_headers).json()) >= 2
+
+    revoke_resp = client.put(
+        f"/api/cases/{case_2['id']}/consent",
+        json={"patient_consent_granted": False, "patient_consent_revoked": True},
+        headers=dv_headers,
+    )
+    assert revoke_resp.status_code == 200
+    assert client.get(f"/api/cases/{case_2['id']}", headers=di_headers).status_code == 403
+
+    # Restore consent for subsequent tests/demo
+    restore_resp = client.put(
+        f"/api/cases/{case_2['id']}/consent",
+        json={"patient_consent_granted": True, "patient_consent_revoked": False, "patient_consent_scope": "all_submitted"},
+        headers=dv_headers,
+    )
+    assert restore_resp.status_code == 200

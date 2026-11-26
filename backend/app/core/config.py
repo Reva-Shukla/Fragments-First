@@ -5,6 +5,10 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+BACKEND_ENV_FILE = BACKEND_DIR / ".env"
+
+
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Fragment First API"
     VERSION: str = "1.0.0"
@@ -18,11 +22,24 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str = "sqlite:///./fragment_first.db"
     
-    # LLM Settings
+    # LLM Settings (Direct Gemini or Prune adapter)
     GEMINI_API_KEY: Union[str, None] = None
     PRUNE_API_KEY: Union[str, None] = None
-    LLM_PROVIDER: str = "gemini"
-    DEMO_MODE: bool = True
+    LLM_PROVIDER: str = "gemini_direct"  # "gemini_direct" (default direct SDK), "gemini", or "prune"
+    RECONSTRUCTION_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_MODEL: str = "gemini-3.8-flash"  # Kept for Prune adapter backwards compatibility
+    DEMO_MODE: bool = False
+    LLM_REQUEST_TIMEOUT_SECONDS: float = 45.0
+    LLM_CONNECTIVITY_TIMEOUT_SECONDS: float = 15.0
+    LLM_MAX_RETRIES: int = 2
+
+    # Speech-to-Text Transcription Settings (modular, opt-in)
+    # Set TRANSCRIPTION_PROVIDER=gemini and provide GEMINI_API_KEY in backend/.env to enable.
+    TRANSCRIPTION_PROVIDER: str = "none"
+    TRANSCRIPTION_MODEL: str = "gemini-3.8-flash"
+    MAX_AUDIO_UPLOAD_SIZE_MB: int = 10
+    MAX_AUDIO_DURATION_SECONDS: int = 300
+    TRANSCRIPTION_TIMEOUT_SECONDS: float = 60.0
 
     # Local Demo Mode & Credentials Configuration
     # Disabled by default; unavailable in production unless explicitly enabled via LOCAL_DEMO_MODE=true
@@ -60,7 +77,7 @@ class Settings(BaseSettings):
         return ["http://localhost:5173", "http://127.0.0.1:5173"]
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(BACKEND_ENV_FILE),
         env_file_encoding="utf-8",
         extra="ignore"
     )

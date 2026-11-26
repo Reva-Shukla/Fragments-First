@@ -22,21 +22,25 @@ import { useCase } from '../context/CaseContext';
 import { useAuth } from '../context/AuthContext';
 import { Modal } from '../components/common/Modal';
 import { Badge } from '../components/common/Badge';
+import { evidenceApi } from '../api/client';
 
 export const EvidenceExplorer = () => {
-  const { currentCase, recordAction } = useCase();
+  const { currentCase, recordAction, refreshAll } = useCase();
   const { currentUser } = useAuth();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [selectedEvidence, setSelectedEvidence] = useState(null);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [uploadFile, setUploadFile] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState(null);
 
   const [uploadForm, setUploadForm] = useState({
     title: '',
     source: 'District 4 Transit Police',
     sourceType: 'Surveillance Video',
-    custodyOfficer: currentUser?.name || 'Investigator',
+    custodyOfficer: currentUser?.full_name || 'Investigator',
     linkedClaims: ['CLM-01'],
     summary: ''
   });
@@ -45,10 +49,10 @@ export const EvidenceExplorer = () => {
 
   const filteredEvidence = evidenceList.filter((item) => {
     const matchesSearch = 
-      item.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.source.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.summary.toLowerCase().includes(searchTerm.toLowerCase());
+      String(item.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      String(item.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      String(item.source || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      String(item.summary || '').toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesType = typeFilter === 'ALL' || item.sourceType === typeFilter;
 
@@ -74,14 +78,37 @@ export const EvidenceExplorer = () => {
     }
   };
 
-  const handleSimulatedUpload = (e) => {
+  const handleUpload = async (e) => {
     e.preventDefault();
-    recordAction(
-      'EVIDENCE_UPLOADED',
-      `Manual evidence upload initiated for [${uploadForm.title}] by ${uploadForm.custodyOfficer}. SHA-256 calculated.`,
-      'CRITICAL'
-    );
-    setIsUploadModalOpen(false);
+    if (!uploadFile) {
+      setUploadError('Please select a file to upload.');
+      return;
+    }
+    setUploading(true);
+    setUploadError(null);
+    try {
+      await evidenceApi.upload(currentCase.id, uploadFile, uploadForm.title || uploadFile.name);
+      recordAction(
+        'EVIDENCE_UPLOADED',
+        `Evidence uploaded: [${uploadForm.title || uploadFile.name}] for case #${currentCase.id}`,
+        'CRITICAL'
+      );
+      setIsUploadModalOpen(false);
+      setUploadFile(null);
+      setUploadForm({
+        title: '',
+        source: 'District 4 Transit Police',
+        sourceType: 'Surveillance Video',
+        custodyOfficer: currentUser?.full_name || 'Investigator',
+        linkedClaims: ['CLM-01'],
+        summary: ''
+      });
+      if (refreshAll) refreshAll();
+    } catch (err) {
+      setUploadError(err.response?.data?.detail || 'Failed to upload evidence.');
+    } finally {
+      setUploading(false);
+    }
   };
 
   return (
@@ -91,14 +118,14 @@ export const EvidenceExplorer = () => {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="font-serif-clean text-2xl sm:text-3xl font-bold text-[#172D46] tracking-tight">
-              Evidence Explorer &amp; Chain of Custody
+              Supporting Evidence &amp; Clinical Records Explorer
             </h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#EAF1F7] border border-[#8FAFC4]/60 text-[#294D6B] font-mono text-[10px] font-bold shadow-2xs">
               EVIDENTIARY VAULT
             </span>
           </div>
           <p className="text-xs text-[#5E7A91] mt-1 font-sans">
-            Case Ref: <span className="text-[#294D6B] font-mono font-semibold">{currentCase.id}</span> • Multi-Agency Ingest: 911 CAD, SCADA, Axon BWC, EMS, Hospital HL7
+            Case Ref: <span className="text-[#294D6B] font-mono font-semibold">{currentCase.id}</span> • Multi-Agency Ingest: 911 CAD, SCADA, Paramedic EMS, Hospital HL7, Surveillance
           </p>
         </div>
 
@@ -107,7 +134,7 @@ export const EvidenceExplorer = () => {
           className="px-4 py-2 bg-[#294D6B] hover:bg-[#172D46] text-[#E8E4DC] text-xs font-semibold rounded-xl flex items-center gap-2 shadow-[0_2px_10px_rgba(41,77,107,0.25)] hover:shadow-[0_4px_16px_rgba(23,45,70,0.35)] transition-all self-start md:self-auto font-sans"
         >
           <Upload className="w-4 h-4" />
-          <span>Upload Evidentiary Record</span>
+          <span>Upload Supporting Record</span>
         </button>
       </div>
 
@@ -199,21 +226,25 @@ export const EvidenceExplorer = () => {
                 <div className="mt-3">
                   <span className="text-[10px] font-mono text-[#8FAFC4] block mb-1 font-semibold">LINKS TO CLAIMS:</span>
                   <div className="flex flex-wrap gap-1">
-                    {item.linkedClaims.map((claimId) => (
-                      <span
-                        key={claimId}
-                        className="px-2 py-0.5 bg-[#EAF1F7] text-[#294D6B] border border-[#8FAFC4]/60 rounded-md text-[10px] font-mono font-bold shadow-2xs"
-                      >
-                        {claimId}
-                      </span>
-                    ))}
+                    {(item.linkedClaims || []).length > 0 ? (
+                      (item.linkedClaims || []).map((claimId) => (
+                        <span
+                          key={claimId}
+                          className="px-2 py-0.5 bg-[#EAF1F7] text-[#294D6B] border border-[#8FAFC4]/60 rounded-md text-[10px] font-mono font-bold shadow-2xs"
+                        >
+                          {claimId}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-[10px] text-[#8FAFC4] italic font-sans">General case record</span>
+                    )}
                   </div>
                 </div>
               </div>
 
               <div className="mt-4 pt-3 border-t border-[#E8E4DC] flex items-center justify-between">
                 <span className="text-[10px] text-[#5E7A91] font-mono truncate max-w-[140px]" title={item.hash}>
-                  SHA: {item.hash.slice(0, 8)}...
+                  SHA: {(item.hash || 'SEALED').slice(0, 8)}...
                 </span>
                 <button
                   onClick={() => setSelectedEvidence(item)}
@@ -282,7 +313,7 @@ export const EvidenceExplorer = () => {
                 Chain of Custody Ledger
               </span>
               <div className="space-y-2">
-                {selectedEvidence.chainOfCustody.map((log, i) => (
+                {(selectedEvidence.chainOfCustody || []).map((log, i) => (
                   <div key={i} className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-[#D8D2C6] text-[11px] shadow-2xs">
                     <div>
                       <span className="font-semibold text-[#172D46]">{log.action}</span>
@@ -306,7 +337,13 @@ export const EvidenceExplorer = () => {
           subtitle="Cryptographically sealed ingestion under Chain of Custody Protocol"
           maxWidth="max-w-lg"
         >
-          <form onSubmit={handleSimulatedUpload} className="space-y-4 text-xs font-sans">
+          <form onSubmit={handleUpload} className="space-y-4 text-xs font-sans">
+            {uploadError && (
+              <div className="p-3 bg-[#FAF0F0] border border-[#D8C6C6] rounded-xl text-[#8E3C3C] text-xs">
+                {uploadError}
+              </div>
+            )}
+
             <div>
               <label className="block text-[#172D46] font-semibold mb-1">Evidence Title</label>
               <input
@@ -315,6 +352,16 @@ export const EvidenceExplorer = () => {
                 placeholder="e.g. CCTV Camera #09 - South Concourse"
                 value={uploadForm.title}
                 onChange={(e) => setUploadForm({ ...uploadForm, title: e.target.value })}
+                className="w-full bg-[#F8F6F1] border border-[#D8D2C6] rounded-xl px-3 py-2 text-[#172D46] focus:outline-hidden focus:border-[#294D6B]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[#172D46] font-semibold mb-1">Documentary / Physical File</label>
+              <input
+                type="file"
+                required
+                onChange={(e) => setUploadFile(e.target.files[0])}
                 className="w-full bg-[#F8F6F1] border border-[#D8D2C6] rounded-xl px-3 py-2 text-[#172D46] focus:outline-hidden focus:border-[#294D6B]"
               />
             </div>
@@ -387,9 +434,10 @@ export const EvidenceExplorer = () => {
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 bg-[#294D6B] hover:bg-[#172D46] text-[#E8E4DC] font-semibold rounded-xl shadow-xs"
+                disabled={uploading}
+                className="px-4 py-1.5 bg-[#294D6B] hover:bg-[#172D46] disabled:opacity-50 text-[#E8E4DC] font-semibold rounded-xl shadow-xs"
               >
-                Ingest Record
+                {uploading ? 'Ingesting Record...' : 'Ingest Record'}
               </button>
             </div>
           </form>

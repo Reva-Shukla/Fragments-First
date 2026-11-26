@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { 
   ShieldCheck, 
   KeyRound, 
@@ -13,19 +13,40 @@ import {
   Sparkles
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { authApi } from '../api/client';
 
 export const Login = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { login, demoLogin, logout } = useAuth();
+  const basePrefix = location.pathname.startsWith('/professional') ? '/professional' : '/authority';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    authApi
+      .getDemoStatus()
+      .then(({ data }) => {
+        if (active) {
+          setDemoEnabled(Boolean(data?.enabled && data?.allowed_roles?.includes('investigator')));
+        }
+      })
+      .catch(() => {
+        if (active) setDemoEnabled(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -47,7 +68,7 @@ export const Login = () => {
         return;
       }
 
-      navigate('/authority/dashboard');
+      navigate(`${basePrefix}/dashboard`);
     } catch (err) {
       const detail = err.response?.data?.detail;
       if (typeof detail === 'string') {
@@ -72,7 +93,7 @@ export const Login = () => {
         setErrorMessage('Access denied. Demo investigator role required.');
         return;
       }
-      navigate('/authority/dashboard');
+      navigate(`${basePrefix}/dashboard`);
     } catch (err) {
       const detail = err.response?.data?.detail;
       if (typeof detail === 'string') {
@@ -95,7 +116,7 @@ export const Login = () => {
       <div className="w-full max-w-md text-center mb-6 relative z-10">
         <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs text-[#E8E4DC] mb-4 shadow-sm">
           <ShieldCheck className="w-4 h-4 text-[#C5A77B]" />
-          <span className="font-mono text-[11px] font-medium tracking-wide">OFFICIAL USE ONLY • LAW ENFORCEMENT SENSITIVE</span>
+          <span className="font-mono text-[11px] font-medium tracking-wide">AUTHORIZED PERSONNEL • CARE &amp; MEDICO-LEGAL REVIEW</span>
         </div>
 
         <div className="flex flex-col items-center justify-center gap-2">
@@ -106,8 +127,8 @@ export const Login = () => {
             Fragments First
           </h1>
         </div>
-        <p className="text-xs text-[#8FAFC4] mt-1.5 font-mono tracking-wider">
-          AI-POWERED MULTI-AGENCY INCIDENT INVESTIGATION AUTHORITY
+        <p className="text-xs text-[#8FAFC4] mt-1.5 font-mono tracking-wider uppercase">
+          AI-Assisted Medico-Legal Documentation &amp; Care Navigation
         </p>
       </div>
 
@@ -118,10 +139,10 @@ export const Login = () => {
 
         <div className="mb-4">
           <div className="text-xs font-bold text-[#172D46] uppercase tracking-wider mb-1">
-            Authority Personnel Sign-In
+            Professional Portal Sign-In
           </div>
           <p className="text-xs text-[#5E7A91] font-reading">
-            Enter your official agency credentials to access assigned investigation dockets.
+            Enter your official credentials to access patient-authorized incident and clinical dockets.
           </p>
         </div>
 
@@ -204,39 +225,41 @@ export const Login = () => {
           </button>
         </form>
 
-        {/* Local Demo Mode Quick Launch */}
-        <div className="mt-5 pt-4 border-t border-[#D8D2C6]">
-          <div className="text-[11px] font-semibold text-[#8E6E3C] uppercase tracking-wider mb-2 flex items-center justify-between font-mono">
-            <span>Evaluation &amp; Judge Access</span>
-            <span className="text-[10px] text-[#5E7A91] lowercase bg-[#E8E4DC]/60 px-1.5 py-0.5 rounded font-mono">local demo</span>
-          </div>
-          <button
-            type="button"
-            id="authority-demo-btn"
-            disabled={demoLoading || loading}
-            onClick={handleDemoLogin}
-            className="w-full py-2.5 px-3.5 bg-[#FAF6EF] hover:bg-[#F2ECE1] text-[#172D46] border border-[#C5A77B] rounded-xl font-medium text-xs shadow-2xs hover:shadow-xs transition-all flex items-center justify-between cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed group"
-          >
-            <div className="flex items-center gap-2.5 text-left">
-              <div className="w-7 h-7 rounded-lg bg-[#C5A77B]/20 text-[#8E6E3C] flex items-center justify-center shrink-0">
-                <Sparkles className="w-3.5 h-3.5 text-[#C5A77B]" />
-              </div>
-              <div>
-                <div className="font-semibold text-[#172D46] group-hover:text-[#294D6B] transition-colors">
-                  Explore Authority Demo
-                </div>
-                <div className="text-[10px] text-[#5E7A91] font-mono">
-                  Det. Marcus Vance • Full Investigation Dockets
-                </div>
-              </div>
+        {/* Local Demo Mode Quick Launch (enabled only when LOCAL_DEMO_MODE=true) */}
+        {demoEnabled && (
+          <div className="mt-5 pt-4 border-t border-[#D8D2C6]">
+            <div className="text-[11px] font-semibold text-[#8E6E3C] uppercase tracking-wider mb-2 flex items-center justify-between font-mono">
+              <span>Evaluation &amp; Judge Access</span>
+              <span className="text-[10px] text-[#5E7A91] lowercase bg-[#E8E4DC]/60 px-1.5 py-0.5 rounded font-mono">local demo</span>
             </div>
-            {demoLoading ? (
-              <div className="w-4 h-4 border-2 border-[#C5A77B]/30 border-t-[#C5A77B] rounded-full animate-spin" />
-            ) : (
-              <ArrowRight className="w-3.5 h-3.5 text-[#C5A77B] group-hover:translate-x-0.5 transition-transform" />
-            )}
-          </button>
-        </div>
+            <button
+              type="button"
+              id="authority-demo-btn"
+              disabled={demoLoading || loading}
+              onClick={handleDemoLogin}
+              className="w-full py-2.5 px-3.5 bg-[#FAF6EF] hover:bg-[#F2ECE1] text-[#172D46] border border-[#C5A77B] rounded-xl font-medium text-xs shadow-2xs hover:shadow-xs transition-all flex items-center justify-between cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed group"
+            >
+              <div className="flex items-center gap-2.5 text-left">
+                <div className="w-7 h-7 rounded-lg bg-[#C5A77B]/20 text-[#8E6E3C] flex items-center justify-center shrink-0">
+                  <Sparkles className="w-3.5 h-3.5 text-[#C5A77B]" />
+                </div>
+                <div>
+                  <div className="font-semibold text-[#172D46] group-hover:text-[#294D6B] transition-colors">
+                    Explore Professional Demo
+                  </div>
+                  <div className="text-[10px] text-[#5E7A91] font-mono">
+                    Det. Marcus Vance • Full Medico-Legal Dockets
+                  </div>
+                </div>
+              </div>
+              {demoLoading ? (
+                <div className="w-4 h-4 border-2 border-[#C5A77B]/30 border-t-[#C5A77B] rounded-full animate-spin" />
+              ) : (
+                <ArrowRight className="w-3.5 h-3.5 text-[#C5A77B] group-hover:translate-x-0.5 transition-transform" />
+              )}
+            </button>
+          </div>
+        )}
 
         {/* Forgot Password Modal */}
         {showForgotPassword && (
@@ -294,10 +317,10 @@ export const Login = () => {
       {/* Navigation Links */}
       <div className="mt-4 text-center flex flex-col gap-1.5 text-xs relative z-10">
         <Link to="/victim/login" className="text-[#C5A77B] hover:text-white transition-colors">
-          Switch to Victim &amp; Witness Space →
+          Switch to Patient Space →
         </Link>
         <Link to="/" className="text-[#8FAFC4] hover:text-[#E8E4DC] transition-colors">
-          ← Return to Fragment First Home
+          ← Return to Fragments First Home
         </Link>
       </div>
     </div>

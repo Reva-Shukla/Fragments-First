@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, Text, Boolean, DateTime, ForeignKey, JSON
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, ForeignKey, JSON
 from sqlalchemy.orm import relationship
 from app.database.base import Base
 
@@ -15,6 +15,7 @@ class Reconstruction(Base):
     unclear_portions = Column(JSON, default=list)  # list of unclear parts identified
     missing_information = Column(JSON, default=list)  # list of missing context identified
     preserved_uncertainties = Column(JSON, default=list)  # list of uncertainty markers preserved
+    ai_source = Column(String(32), default="demo", nullable=False)  # "live" or "demo"
     
     # Victim review and ethical guardrails
     requires_victim_review = Column(Boolean, default=True)

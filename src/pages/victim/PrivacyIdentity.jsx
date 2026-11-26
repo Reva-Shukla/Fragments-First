@@ -44,9 +44,9 @@ export default function PrivacyIdentity() {
   return (
     <VictimLayout>
       <div className="page-header">
-        <h1 className="page-header-title">Privacy &amp; Identity</h1>
+        <h1 className="page-header-title">Account Security &amp; Privacy</h1>
         <p className="page-header-subtitle">
-          Transparent accounting of how your identity is isolated, protected, and managed within Fragment First.
+          Transparent accounting of how your identity is isolated, protected, and managed within Fragments First.
         </p>
       </div>
 
@@ -62,9 +62,9 @@ export default function PrivacyIdentity() {
             {(displayName || 'P').charAt(0).toUpperCase()}
           </div>
           <div>
-            <div className="font-brand text-xl font-bold text-[#172D46]">{displayName || 'Private Account'}</div>
+            <div className="font-brand text-xl font-bold text-[#172D46]">{displayName || 'Private Patient Account'}</div>
             <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#FAF6EF] border border-[#C5A77B]/50 mt-1">
-              <span className="text-[10px] font-mono text-[#8E6E3C] uppercase tracking-wider font-semibold">Protected Pseudonymous Alias</span>
+              <span className="text-[10px] font-mono text-[#8E6E3C] uppercase tracking-wider font-semibold">Protected Pseudonymous Patient Alias</span>
             </div>
           </div>
         </div>

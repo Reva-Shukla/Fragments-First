@@ -2,9 +2,9 @@ import os
 import io
 
 
-def test_generate_pdf_report(client, investigator_headers, victim_headers):
+def test_generate_pdf_report(client, investigator_headers, victim_headers, investigator_id):
     # 1. Create case with statements, claims, and evidence
-    c_resp = client.post("/api/cases", json={"title": "PDF Report Generation Case"}, headers=victim_headers)
+    c_resp = client.post("/api/cases", json={"title": "PDF Report Generation Case", "investigator_id": investigator_id}, headers=victim_headers)
     case_id = c_resp.json()["id"]
 
     stmt_resp = client.post(

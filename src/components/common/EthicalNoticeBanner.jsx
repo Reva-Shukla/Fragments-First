@@ -12,7 +12,7 @@ export const EthicalNoticeBanner = ({ compact = false }) => {
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-[#294D6B] shrink-0" />
           <span className="font-sans text-xs">
-            <strong className="text-[#294D6B] font-semibold">Evidentiary Integrity Standard:</strong> Algorithmic corroboration verifies electronic telemetry. The platform never evaluates human veracity or intent.
+            <strong className="text-[#294D6B] font-semibold">Medico-Legal Integrity Standard:</strong> Algorithmic corroboration verifies objective telemetry and records. Patient-reported documentation; not a medical diagnosis or legal determination.
           </span>
         </div>
         <button
@@ -46,13 +46,13 @@ export const EthicalNoticeBanner = ({ compact = false }) => {
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="font-serif-clean text-base font-bold tracking-wide uppercase text-[#172D46] flex items-center gap-1.5">
                 <span>Evidentiary Integrity Standard &amp;</span>
-                <span className="text-[#294D6B]">Legal Mandate</span>
+                <span className="text-[#294D6B]">Clinical Mandate</span>
               </span>
               <Sparkles className="w-4 h-4 text-[#C5A77B]" />
             </div>
             <p className="font-sans text-xs text-[#5E7A91] mt-1.5 leading-relaxed">
-              Algorithmic claim verification evaluates objective corroboration or contradiction against independent multi-agency electronic telemetries (SCADA, CAD, CCTV, EMS).
-              <span className="text-[#172D46] font-semibold"> The platform strictly prohibits inferences regarding human psychological veracity or intent to deceive.</span> Discrepancies may reflect acute trauma shock, perspective limits, or sensor clock drift.
+              Algorithmic claim verification evaluates objective corroboration or contradiction against independent multi-agency electronic telemetries (SCADA, CAD, CCTV, EMS, Hospital HL7).
+              <span className="text-[#172D46] font-semibold"> The platform strictly prohibits inferences regarding human psychological veracity or intent to deceive, and does NOT generate automated medical diagnoses or judicial findings.</span> Patient-reported documentation; not a medical diagnosis or legal determination. All conclusions remain with licensed human professionals.
             </p>
           </div>
         </div>

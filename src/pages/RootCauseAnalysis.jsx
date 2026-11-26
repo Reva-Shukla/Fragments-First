@@ -12,7 +12,8 @@ import {
   Activity, 
   Layers,
   ChevronRight,
-  Info
+  Info,
+  Scale
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -31,7 +32,8 @@ export const RootCauseAnalysis = () => {
   const { currentCase } = useCase();
   const rootCauses = currentCase.rootCauses || [];
 
-  const [selectedHypothesis, setSelectedHypothesis] = useState(rootCauses[0]);
+  const [selectedHypothesis, setSelectedHypothesis] = useState(null);
+  const activeHypothesis = selectedHypothesis || rootCauses[0] || null;
 
   const chartData = rootCauses.map((hyp) => ({
     name: `Hypothesis #${hyp.rank}`,
@@ -103,19 +105,26 @@ export const RootCauseAnalysis = () => {
 
       {/* Ranked Hypotheses List */}
       <div className="space-y-4">
-        {rootCauses.map((hyp) => {
-          const isSelected = selectedHypothesis?.id === hyp.id;
+        {rootCauses.length === 0 ? (
+          <div className="p-10 text-center text-xs text-[#5E7A91] font-sans bg-[#FCFBF9] border border-[#D8D2C6] rounded-2xl">
+            <Scale className="w-8 h-8 text-[#8FAFC4] mx-auto mb-2 opacity-60" />
+            <h3 className="font-serif-clean text-base font-bold text-[#172D46]">No Root Cause Hypotheses</h3>
+            <p className="mt-1">Competing hypotheses have not been modeled for this docket yet.</p>
+          </div>
+        ) : (
+          rootCauses.map((hyp) => {
+            const isSelected = activeHypothesis?.id === hyp.id;
 
-          return (
-            <div
-              key={hyp.id}
-              onClick={() => setSelectedHypothesis(hyp)}
-              className={`bg-[#FCFBF9] border rounded-2xl p-6 shadow-xs transition-all cursor-pointer relative overflow-hidden group ${
-                isSelected
-                  ? 'border-2 border-[#294D6B] shadow-md bg-[#FAF9F5]'
-                  : 'border-[#D8D2C6] hover:border-[#294D6B]'
-              }`}
-            >
+            return (
+              <div
+                key={hyp.id}
+                onClick={() => setSelectedHypothesis(hyp)}
+                className={`bg-[#FCFBF9] border rounded-2xl p-6 shadow-xs transition-all cursor-pointer relative overflow-hidden group ${
+                  isSelected
+                    ? 'border-2 border-[#294D6B] shadow-md bg-[#FAF9F5]'
+                    : 'border-[#D8D2C6] hover:border-[#294D6B]'
+                }`}
+              >
               <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#C5A77B]/40 to-transparent" />
 
               {/* Header row */}
@@ -225,7 +234,7 @@ export const RootCauseAnalysis = () => {
               </div>
             </div>
           );
-        })}
+        }))}
       </div>
     </div>
   );

@@ -1,9 +1,9 @@
 import io
 
 
-def test_claim_verification_pipeline(client, investigator_headers, victim_headers):
+def test_claim_verification_pipeline(client, investigator_headers, victim_headers, investigator_id):
     # 1. Create case
-    c_resp = client.post("/api/cases", json={"title": "Verification Pipeline Case"}, headers=victim_headers)
+    c_resp = client.post("/api/cases", json={"title": "Verification Pipeline Case", "investigator_id": investigator_id}, headers=victim_headers)
     case_id = c_resp.json()["id"]
 
     # 2. Submit statement
@@ -51,8 +51,8 @@ def test_claim_verification_pipeline(client, investigator_headers, victim_header
     assert rev_data["reviewer_notes"] == "Corroborated by badge log timestamp."
 
 
-def test_contradiction_detection(client, investigator_headers, victim_headers):
-    c_resp = client.post("/api/cases", json={"title": "Contradiction Case"}, headers=victim_headers)
+def test_contradiction_detection(client, investigator_headers, victim_headers, investigator_id):
+    c_resp = client.post("/api/cases", json={"title": "Contradiction Case", "investigator_id": investigator_id}, headers=victim_headers)
     case_id = c_resp.json()["id"]
 
     s_resp = client.post(

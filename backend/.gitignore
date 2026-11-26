@@ -28,8 +28,13 @@ wheels/
 backend/venv/
 backend/.venv/
 
-# Environment variables
+# Environment variables & secrets
 .env
+.env.*
+*.env
+*.env.*
+*.secret
+*.secrets
 !.env.example
 
 # SQLite Database

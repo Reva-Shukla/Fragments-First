@@ -156,6 +156,22 @@ export default function VictimRegister() {
   });
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  const [demoEnabled, setDemoEnabled] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    authApi
+      .getDemoStatus()
+      .then(({ data }) => {
+        if (active) setDemoEnabled(Boolean(data?.enabled && data?.allowed_roles?.includes('victim')));
+      })
+      .catch(() => {
+        if (active) setDemoEnabled(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const set = (field) => (e) => {
     setForm((f) => ({ ...f, [field]: e.target.value }));
@@ -244,15 +260,15 @@ export default function VictimRegister() {
       <div className="w-full max-w-lg text-center mb-6 relative z-10">
         <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-xs text-[#E8E4DC] mb-4 shadow-sm">
           <Heart className="w-3.5 h-3.5 text-[#C5A77B]" />
-          <span className="font-mono text-[11px] font-medium tracking-wide">PRIVATE SPACE • TRAUMA-INFORMED CARE</span>
+          <span className="font-mono text-[11px] font-medium tracking-wide">PATIENT SPACE • TRAUMA-INFORMED CARE</span>
         </div>
 
         <div className="flex flex-col items-center justify-center gap-2">
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#294D6B] to-[#172D46] border border-[#C5A77B]/60 flex items-center justify-center shadow-md">
             <Heart className="w-6 h-6 text-[#C5A77B] stroke-[2]" />
           </div>
-          <h1 className="font-brand text-3xl sm:text-4xl font-normal tracking-tight text-white mt-1">
-            Create Your Private Space
+          <h1 className="font-brand text-3xl sm:text-4xl font-normal tracking-tight text-white mt-1" style={{ color: '#FFFFFF' }}>
+            Create Your Private Patient Space
           </h1>
         </div>
         <p className="text-xs text-[#8FAFC4] mt-1.5 font-mono tracking-wider uppercase">
@@ -271,7 +287,7 @@ export default function VictimRegister() {
           <div className="leading-relaxed">
             <strong className="text-[#172D46] font-semibold">Pseudonymous Privacy:</strong>
             <span className="text-[#5E7A91] block mt-0.5">
-              Your chosen username represents you inside Fragment First. Your official email is kept strictly separated and never shared with other parties.
+              Your chosen username represents you inside Fragments First. Your official email is kept strictly separated and never shared with other parties.
             </span>
           </div>
         </div>
@@ -391,18 +407,20 @@ export default function VictimRegister() {
               Sign in to your space
             </Link>
           </p>
-          <p className="text-[11px] text-[#8E6E3C]">
-            Judging or evaluating?{' '}
-            <Link to="/victim/login" className="font-semibold text-[#C5A77B] hover:text-[#172D46]">
-              Launch Victim Demo →
-            </Link>
-          </p>
+          {demoEnabled && (
+            <p className="text-[11px] text-[#8E6E3C]">
+              Judging or evaluating?{' '}
+              <Link to="/victim/login" className="font-semibold text-[#C5A77B] hover:text-[#172D46]">
+                Launch Patient Demo →
+              </Link>
+            </p>
+          )}
         </div>
       </div>
 
       <div className="mt-4 text-center">
         <Link to="/" className="text-xs text-[#8FAFC4] hover:text-[#E8E4DC] transition-colors">
-          ← Return to Fragment First Home
+          ← Return to Fragments First Home
         </Link>
       </div>
     </div>

@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, DateTime, ForeignKey, Boolean
 from sqlalchemy.orm import relationship
 from app.database.base import Base
 
@@ -13,6 +13,13 @@ class Case(Base):
     status = Column(String(50), nullable=False, default="open")  # open, in_progress, review, closed
     victim_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     investigator_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+    # Medico-Legal Patient Consent & Sharing Governance
+    patient_consent_granted = Column(Boolean, default=True, nullable=False)
+    patient_consent_revoked = Column(Boolean, default=False, nullable=False)
+    patient_consent_scope = Column(String(50), default="all_submitted", nullable=False)  # all_submitted, approved_only, none
+    patient_consent_expires_at = Column(DateTime, nullable=True)
+
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 

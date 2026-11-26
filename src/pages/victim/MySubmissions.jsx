@@ -97,11 +97,18 @@ function StatementCard({ statement }) {
                     <Brain className="w-3.5 h-3.5 text-[#C5A77B]" />
                     <span>AI Narrative Reconstruction</span>
                   </span>
-                  {r.is_approved === true && <span className="badge badge-green">Approved by you</span>}
-                  {r.is_approved === false && r.victim_feedback && <span className="badge badge-rose">Correction Requested</span>}
-                  {(r.is_approved === null || r.is_approved === undefined) && (
-                    <span className="badge badge-amber">Awaiting your review</span>
-                  )}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {r.ai_source === 'live' ? (
+                      <span className="badge badge-blue">Live AI</span>
+                    ) : (
+                      <span className="badge badge-amber">Simulated Demo</span>
+                    )}
+                    {r.is_approved === true && <span className="badge badge-green">Approved by you</span>}
+                    {r.is_approved === false && r.victim_feedback && <span className="badge badge-rose">Correction Requested</span>}
+                    {!r.is_approved && !r.victim_feedback && (
+                      <span className="badge badge-muted">Awaiting your review</span>
+                    )}
+                  </div>
                 </div>
                 <p className="recon-text text-sm leading-relaxed">{r.reconstructed_statement}</p>
                 {r.preserved_uncertainties?.length > 0 && (
@@ -163,15 +170,15 @@ export default function MySubmissions() {
       <div className="page-header">
         <h1 className="page-header-title">My Submissions</h1>
         <p className="page-header-subtitle">
-          All your statements — private drafts and submitted records — accessible in one place.
-          Private drafts are kept strictly for you alone, while submitted records are available to authorized case investigators.
+          All your documented accounts — private drafts and submitted records — accessible in one place.
+          Private drafts are kept strictly for you alone, while submitted records are available to authorized healthcare and medico-legal professionals.
         </p>
       </div>
 
       {/* Filter Tabs */}
       <div className="flex items-center gap-2 mb-6">
         {[
-          { key: 'all', label: `All Statements (${allStatements.length})` },
+          { key: 'all', label: `All Records (${allStatements.length})` },
           { key: 'submitted', label: `Submitted (${submitted.length})` },
           { key: 'drafts', label: `Private Drafts (${drafts.length})` },
         ].map(({ key, label }) => (
@@ -193,7 +200,7 @@ export default function MySubmissions() {
       {loading ? (
         <div className="flex items-center gap-3 text-xs text-[#5E7A91] py-8">
           <Spinner />
-          <span>Retrieving your statement records...</span>
+          <span>Retrieving your narrative records...</span>
         </div>
       ) : shown.length === 0 ? (
         <div className="empty-state">
@@ -205,8 +212,8 @@ export default function MySubmissions() {
             {activeTab === 'drafts'
               ? "You haven't saved any drafts. Drafts are private and never shared."
               : activeTab === 'submitted'
-              ? "You haven't submitted any statements yet. You can submit when you feel completely ready."
-              : "You haven't written any statements yet. There is no rush — take your time."}
+              ? "You haven't submitted any narratives yet. You can submit when you feel completely ready."
+              : "You haven't documented any narratives yet. There is no rush — take your time."}
           </p>
         </div>
       ) : (

@@ -8,6 +8,7 @@ env/
 venv/
 .venv/
 backend/venv/
+backend/.venv/
 
 # JavaScript and build output
 node_modules/
@@ -16,17 +17,27 @@ dist-ssr/
 build/
 .next/
 
-# Secrets
+# Secrets & Environment Files
+.env
+.env.*
 *.env
 *.env.*
-!.env.example
 backend/.env
+backend/.env.*
+*.secret
+*.secrets
+!.env.example
+!backend/.env.example
 
 # SQLite
 *.db
+*.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
 *.sqlite3
 
-# Uploads and generated reports
+# Uploads, audio recordings, and generated reports
 uploads/*
 !uploads/.gitkeep
 generated_reports/*
@@ -35,6 +46,11 @@ backend/uploads/*
 !backend/uploads/.gitkeep
 backend/generated_reports/*
 !backend/generated_reports/.gitkeep
+*.wav
+*.mp3
+*.webm
+*.m4a
+*.ogg
 
 # Testing and cache
 .pytest_cache/

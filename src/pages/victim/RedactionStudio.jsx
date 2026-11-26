@@ -1,13 +1,15 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import VictimLayout from '../../components/victim/VictimLayout';
 import { useToast } from '../../components/victim/Toast';
+import { casesApi, evidenceApi } from '../../api/client';
 import { 
   ShieldCheck, 
   Copy, 
   RotateCcw, 
   ArrowRight, 
   CheckCircle2, 
-  AlertTriangle
+  AlertTriangle,
+  FileText
 } from 'lucide-react';
 
 /**
@@ -72,6 +74,35 @@ export default function RedactionStudio() {
   const [mode, setMode] = useState('edit'); // 'edit' | 'mark' | 'preview'
   const [confirmed, setConfirmed] = useState(false);
   const [exported, setExported] = useState('');
+  const [supportingRecords, setSupportingRecords] = useState([]);
+  const [loadingRecords, setLoadingRecords] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    async function loadSupportingRecords() {
+      try {
+        const { data: caseList } = await casesApi.list();
+        const all = [];
+        for (const c of caseList) {
+          try {
+            const { data: evData } = await evidenceApi.getByCase(c.id);
+            (evData?.items || []).forEach((ev) => all.push({ ...ev, caseTitle: c.title }));
+          } catch {
+            // skip
+          }
+        }
+        if (active) setSupportingRecords(all);
+      } catch {
+        // ignore if no cases
+      } finally {
+        if (active) setLoadingRecords(false);
+      }
+    }
+    loadSupportingRecords();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const toggleRedact = useCallback((wordIndex) => {
     setRedacted((prev) => {
@@ -115,12 +146,12 @@ export default function RedactionStudio() {
       {/* Header */}
       <div className="page-header">
         <div className="flex items-center gap-3 mb-1">
-          <h1 className="page-header-title mb-0">Redaction Studio</h1>
+          <h1 className="page-header-title mb-0">Supporting Records &amp; Redaction</h1>
           <span className="prototype-label">Client-Side Tool</span>
         </div>
         <p className="page-header-subtitle">
-          Obscure names, locations, or sensitive identifiable details before sharing documentation.
-          Runs entirely in your local browser — your original text is never modified or sent to any server.
+          Obscure personal identifiers, provider names, addresses, or sensitive health details before sharing supporting documentation.
+          Runs entirely in your local browser — your original records are never modified or sent to any server.
         </p>
       </div>
 
@@ -129,18 +160,69 @@ export default function RedactionStudio() {
         <div className="flex items-start gap-2.5">
           <ShieldCheck className="w-4 h-4 text-[#C5A77B] shrink-0 mt-0.5" />
           <div className="text-xs leading-relaxed">
-            <strong className="text-[#172D46] font-semibold">100% Client-Side Protection:</strong>
+            <strong className="text-[#172D46] font-semibold">100% Client-Side Privacy:</strong>
             <span className="text-[#5E7A91] block mt-0.5">
-              Paste your text below and mark words to redact. All text processing occurs strictly in your device's memory.
+              Paste your documentation or medical notes below and mark words to redact. All text processing occurs strictly in your device's memory.
             </span>
           </div>
         </div>
       </div>
 
+      {/* Database-Backed Supporting Records */}
+      {!loadingRecords && supportingRecords.length > 0 && (
+        <div className="card mb-6">
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <FileText className="w-4 h-4 text-[#294D6B]" />
+              <h2 className="section-title mb-0">Supporting Records on File ({supportingRecords.length})</h2>
+            </div>
+            <span className="text-[11px] font-mono text-[#5E7A91]">Associated with your active cases</span>
+          </div>
+          <div className="space-y-2.5">
+            {supportingRecords.map((rec) => (
+              <div
+                key={rec.id}
+                className="p-3.5 rounded-xl bg-[#F8F6F1] border border-[#D8D2C6] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold text-xs text-[#172D46] truncate">
+                    {rec.title || rec.original_filename}
+                  </div>
+                  <div className="text-[11px] text-[#5E7A91] font-mono mt-0.5">
+                    {rec.caseTitle} · {(rec.file_type || 'txt').toUpperCase()} · {rec.file_size ? `${Math.max(1, Math.round(rec.file_size / 1024))} KB` : 'Text'}
+                  </div>
+                  {rec.extracted_text && (
+                    <p className="text-[11px] text-[#233B54] mt-1 line-clamp-2 font-reading">
+                      {rec.extracted_text}
+                    </p>
+                  )}
+                </div>
+                {rec.extracted_text && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm shrink-0"
+                    onClick={() => {
+                      setText(rec.extracted_text);
+                      setRedacted(new Set());
+                      setMode('mark');
+                      setConfirmed(false);
+                      setExported('');
+                      toast('Supporting record loaded locally into Redaction Studio.', 'info');
+                    }}
+                  >
+                    <span>Load into Redactor</span>
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Step Indicators */}
       <div className="flex items-center gap-2 mb-6 flex-wrap">
         {[
-          { key: 'edit', label: '1. Enter Document Text' },
+          { key: 'edit', label: '1. Enter Document / Record' },
           { key: 'mark', label: '2. Mark Sensitive Words' },
           { key: 'preview', label: '3. Preview & Export' },
         ].map(({ key, label }) => (
@@ -161,12 +243,12 @@ export default function RedactionStudio() {
       {mode === 'edit' && (
         <div className="card">
           <div className="form-group mb-4">
-            <label htmlFor="redaction-input" className="form-label">Paste or Type Text</label>
+            <label htmlFor="redaction-input" className="form-label">Paste or Type Supporting Record</label>
             <textarea
               id="redaction-input"
               className="form-textarea font-mono text-xs"
               rows={11}
-              placeholder="Paste the document or text you wish to redact. Nothing typed here leaves your computer."
+              placeholder="Paste the medical bill, discharge summary, or incident notes you wish to redact. Nothing typed here leaves your computer."
               value={text}
               onChange={(e) => { setText(e.target.value); setRedacted(new Set()); }}
               style={{ minHeight: '220px' }}

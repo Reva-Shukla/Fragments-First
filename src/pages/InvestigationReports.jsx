@@ -24,10 +24,28 @@ import { EthicalNoticeBanner } from '../components/common/EthicalNoticeBanner';
 export const InvestigationReports = () => {
   const { currentCase, recordAction } = useCase();
   const { currentUser } = useAuth();
-  const { report, statements, timeline, claims, evidence, rootCauses } = currentCase;
+  const report = currentCase.report || {
+    reportId: `REP-${currentCase.displayId || currentCase.id || '2026-0001'}`,
+    generatedTimestamp: new Date().toISOString(),
+    sha256Seal: 'SHA256-RECORD-SEALED-INTEGRITY',
+    custodyChain: ['Patient Intake', 'Direct AI Transcription & Reconstruction', 'Cryptographic Custody Anchor'],
+    counterfactualWhatIfs: []
+  };
+  const statements = currentCase.statements || {
+    raw: '',
+    aiReconstructed: '',
+    victimApproved: '',
+    victimApprovalMetadata: { isApproved: false, approvedTimestamp: null, digitalSignature: 'NONE', verifiedMethod: 'None' },
+    versionHistory: [],
+    phraseAnalysis: []
+  };
+  const timeline = currentCase.timeline || [];
+  const claims = currentCase.claims || [];
+  const evidence = currentCase.evidence || [];
+  const rootCauses = currentCase.rootCauses || [];
 
   const [isWhatIfExpanded, setIsWhatIfExpanded] = useState(true);
-  const [selectedWhatIf, setSelectedWhatIf] = useState(report?.counterfactualWhatIfs?.[0]);
+  const [selectedWhatIf, setSelectedWhatIf] = useState(report?.counterfactualWhatIfs?.[0] || null);
   const [isSealed, setIsSealed] = useState(false);
 
   const handlePrint = () => {
@@ -57,13 +75,13 @@ export const InvestigationReports = () => {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 print-hide">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">Formal Investigation Dossier & Report</h1>
+            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">Formal Medico-Legal Dossier &amp; Report</h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#FAF6EF] border border-[#C5A77B]/50 text-[#8E6E3C] font-mono text-[10px] font-semibold">
               COURT ADMISSIBLE
             </span>
           </div>
           <p className="text-xs text-[#5E7A91] mt-1">
-            Docket Ref: <span className="text-[#294D6B] font-mono font-medium">{report.reportId}</span> • Generated: {new Date(report.generatedDate).toLocaleDateString()}
+            Docket Ref: <span className="text-[#294D6B] font-mono font-medium">{report.reportId}</span> • Generated: {new Date(report.generatedDate || report.generatedTimestamp).toLocaleDateString()}
           </p>
         </div>
 

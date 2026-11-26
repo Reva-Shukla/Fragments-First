@@ -1,5 +1,5 @@
 from typing import Dict, Any, List, Optional
-from app.services.llm_service import llm_service
+from app.services.llm_service import llm_service, LLMResponseFormatError
 
 
 class InvestigationService:
@@ -87,11 +87,17 @@ Focus Topic:
         result = llm_service.generate_json(
             prompt=prompt,
             system_instruction=cls.ETHICAL_SYSTEM_INSTRUCTION,
-            demo_fallback=demo_fallback
+            demo_fallback=demo_fallback,
+            required_keys=["hypotheses"],
         )
 
-        hypotheses = result.get("hypotheses", [])
+        is_live = result.get("_meta", {}).get("source") == "live"
+        hypotheses = result.get("hypotheses")
         if not isinstance(hypotheses, list) or not hypotheses:
+            if is_live:
+                raise LLMResponseFormatError(
+                    "Live AI hypothesis response did not contain a valid non-empty 'hypotheses' list."
+                )
             hypotheses = demo_fallback["hypotheses"]
 
         return hypotheses
@@ -136,11 +142,17 @@ Existing Case Context:
         result = llm_service.generate_json(
             prompt=prompt,
             system_instruction=cls.ETHICAL_SYSTEM_INSTRUCTION,
-            demo_fallback=demo_fallback
+            demo_fallback=demo_fallback,
+            required_keys=["hypotheses"],
         )
 
-        hypotheses = result.get("hypotheses", [])
+        is_live = result.get("_meta", {}).get("source") == "live"
+        hypotheses = result.get("hypotheses")
         if not isinstance(hypotheses, list) or not hypotheses:
+            if is_live:
+                raise LLMResponseFormatError(
+                    "Live AI counterfactual response did not contain a valid non-empty 'hypotheses' list."
+                )
             hypotheses = demo_fallback["hypotheses"]
 
         # Ensure counterfactual flags are properly set
@@ -149,7 +161,7 @@ Existing Case Context:
             if "HYPOTHETICAL" not in h.get("label", "").upper():
                 h["label"] = f"HYPOTHETICAL: {h.get('label', 'Scenario')}"
 
-        return hypotheses[0] if hypotheses else demo_fallback["hypotheses"][0]
+        return hypotheses[0]
 
 
 investigation_service = InvestigationService()

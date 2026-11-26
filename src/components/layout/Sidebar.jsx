@@ -1,36 +1,44 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { 
   Home,
   FileText,
   Search,
   BookOpen,
   Headphones,
-  FolderLock,
   Clock,
   Share2,
   CheckCircle2,
   GitFork,
-  ShieldCheck,
   LogOut
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
-const NAV_ITEMS = [
-  { path: '/authority/dashboard', label: 'Dashboard', icon: Home },
-  { path: '/authority/cases', label: 'Report Incident', icon: FileText },
-  { path: '/authority/evidence', label: 'Track Status', icon: Search },
-  { path: '/authority/statement-review', label: 'Statement Review', icon: FileText },
-  { path: '/authority/timeline', label: 'Timeline Analysis', icon: Clock },
-  { path: '/authority/correlation', label: 'Service Correlation', icon: Share2 },
-  { path: '/authority/claim-verification', label: 'Claim Verification', icon: CheckCircle2 },
-  { path: '/authority/root-cause', label: 'Root Cause Analysis', icon: GitFork },
-  { path: '/authority/reports', label: 'Resources', icon: BookOpen },
-  { path: '/authority/audit-logs', label: 'Help & Support', icon: Headphones }
+const NAV_BASE_ITEMS = [
+  { subpath: '/dashboard', label: 'Professional Dashboard', icon: Home },
+  { subpath: '/cases', label: 'Assigned Cases', icon: FileText },
+  { subpath: '/evidence', label: 'Supporting Evidence', icon: Search },
+  { subpath: '/statement-review', label: 'Narrative Review', icon: FileText },
+  { subpath: '/timeline', label: 'Case Timeline', icon: Clock },
+  { subpath: '/correlation', label: 'Record Correlation', icon: Share2 },
+  { subpath: '/claim-verification', label: 'Claim Verification', icon: CheckCircle2 },
+  { subpath: '/root-cause', label: 'Case Analysis', icon: GitFork },
+  { subpath: '/reports', label: 'Reports', icon: BookOpen },
+  { subpath: '/audit-logs', label: 'Audit Logs', icon: Headphones }
 ];
 
 export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
   const { logout } = useAuth();
+  const location = useLocation();
+
+  const isProfessionalPrefix = location.pathname.startsWith('/professional');
+  const basePrefix = isProfessionalPrefix ? '/professional' : '/authority';
+
+  const navItems = NAV_BASE_ITEMS.map((item) => ({
+    ...item,
+    path: `${basePrefix}${item.subpath}`,
+    altPath: `${isProfessionalPrefix ? '/authority' : '/professional'}${item.subpath}`,
+  }));
 
   return (
     <>
@@ -81,21 +89,25 @@ export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
           <h1 className="font-brand text-2xl font-bold tracking-tight text-[#E8E4DC] leading-tight drop-shadow-xs">
             Fragments<br />First
           </h1>
+          <p className="text-[10px] font-mono text-[#C5A77B] tracking-wider uppercase mt-1">
+            Professional Review
+          </p>
 
           {/* Subtle Horizontal Divider */}
-          <div className="w-40 h-[1px] bg-gradient-to-r from-transparent via-[#C5A77B]/40 to-transparent mt-4 mb-1" />
+          <div className="w-40 h-[1px] bg-gradient-to-r from-transparent via-[#C5A77B]/40 to-transparent mt-3 mb-1" />
         </div>
 
         {/* Navigation Items */}
         <nav className="flex-1 px-3 py-2 space-y-1.5 overflow-y-auto min-h-0 custom-nav-scrollbar">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
+            const isActive = location.pathname === item.path || location.pathname === item.altPath;
             return (
               <NavLink
-                key={item.path}
+                key={item.subpath}
                 to={item.path}
                 onClick={() => setMobileOpen && setMobileOpen(false)}
-                className={({ isActive }) => `
+                className={`
                   flex items-center gap-3.5 px-4 py-2.5 rounded-full transition-all duration-200 font-sans text-sm font-medium
                   ${isActive
                     ? 'bg-[#294D6B] text-[#E8E4DC] shadow-[0_2px_12px_rgba(23,45,70,0.5)] border border-[#8FAFC4]/30'

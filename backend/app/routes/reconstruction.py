@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.security import get_current_user
 from app.core.audit import create_audit_log
 from app.database.session import get_db
+from app.models.case import Case
 from app.models.statement import Statement
 from app.models.reconstruction import Reconstruction
 from app.models.user import User
@@ -38,11 +39,24 @@ def submit_for_reconstruction(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Statement not found")
 
     check_case_access(statement.case, current_user)
+    if (statement.is_draft or statement.status == "draft") and current_user.role != "admin" and current_user.id != statement.victim_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Draft statements are private and accessible only to the author."
+        )
 
-    # Perform AI reconstruction
+    if current_user.role == "investigator":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: Only the patient author can submit narratives for AI reconstruction."
+        )
+
+    # Perform AI reconstruction (if live AI fails, raises LLMServiceError before touching DB)
     llm_output = reconstruction_service.reconstruct(
         original_text=statement.original_text
     )
+
+    ai_source = llm_output.get("ai_source", "demo")
 
     reconstruction = Reconstruction(
         statement_id=statement.id,
@@ -51,6 +65,7 @@ def submit_for_reconstruction(
         unclear_portions=llm_output.get("unclear_portions", []),
         missing_information=llm_output.get("missing_information", []),
         preserved_uncertainties=llm_output.get("preserved_uncertainties", []),
+        ai_source=ai_source,
         requires_victim_review=True,
         is_approved=False
     )
@@ -64,11 +79,37 @@ def submit_for_reconstruction(
         target_type="Reconstruction",
         target_id=reconstruction.id,
         user_id=current_user.id,
-        details=f"Generated AI reconstruction #{reconstruction.id} for statement #{statement.id}",
+        details=f"Generated AI reconstruction #{reconstruction.id} for statement #{statement.id} (source={ai_source})",
         ip_address=request.client.host if request.client else None
     )
 
     return reconstruction
+
+
+@router.get("/case/{case_id}", response_model=List[ReconstructionResponse])
+def get_case_reconstructions(
+    case_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Retrieves reconstructions for a case, enforcing patient consent scope and draft isolation."""
+    case = db.query(Case).filter(Case.id == case_id).first()
+    if not case:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+
+    check_case_access(case, current_user)
+
+    query = db.query(Reconstruction).join(Statement, Reconstruction.statement_id == Statement.id).filter(
+        Reconstruction.case_id == case_id
+    )
+    if current_user.role == "investigator":
+        query = query.filter(Statement.is_draft == False, Statement.status != "draft")
+        if getattr(case, "patient_consent_scope", "all_submitted") == "approved_only":
+            query = query.filter(Reconstruction.is_approved == True)
+    elif current_user.role != "admin" and current_user.id != case.victim_id:
+        query = query.filter(Statement.is_draft == False, Statement.status != "draft")
+
+    return query.order_by(Reconstruction.created_at.desc()).all()
 
 
 @router.get("/{reconstruction_id}", response_model=ReconstructionResponse)
@@ -83,6 +124,14 @@ def get_reconstruction(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reconstruction not found")
 
     check_case_access(reconstruction.statement.case, current_user)
+
+    if current_user.role == "investigator":
+        if getattr(reconstruction.statement.case, "patient_consent_scope", "all_submitted") == "approved_only" and not reconstruction.is_approved:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied: Only patient-approved reconstructions are disclosed under current consent scope."
+            )
+
     return reconstruction
 
 
@@ -99,12 +148,12 @@ def get_statement_reconstructions(
 
     check_case_access(statement.case, current_user)
 
-    reconstructions = (
-        db.query(Reconstruction)
-        .filter(Reconstruction.statement_id == statement_id)
-        .order_by(Reconstruction.created_at.desc())
-        .all()
-    )
+    query = db.query(Reconstruction).filter(Reconstruction.statement_id == statement_id)
+    if current_user.role == "investigator":
+        if getattr(statement.case, "patient_consent_scope", "all_submitted") == "approved_only":
+            query = query.filter(Reconstruction.is_approved == True)
+
+    reconstructions = query.order_by(Reconstruction.created_at.desc()).all()
     return reconstructions
 
 
@@ -119,6 +168,7 @@ def approve_reconstruction(
     """
     Victim approval/rejection endpoint.
     Ethical requirement: Reconstructed statements MUST have victim review before being treated as approved.
+    Professionals cannot approve reconstructions on behalf of patients.
     """
     reconstruction = db.query(Reconstruction).filter(Reconstruction.id == reconstruction_id).first()
     if not reconstruction:
@@ -126,6 +176,12 @@ def approve_reconstruction(
 
     case = reconstruction.statement.case
     check_case_access(case, current_user, write_access=True)
+
+    if current_user.role == "investigator" or (current_user.role != "admin" and current_user.id != reconstruction.statement.victim_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: Only the patient author can approve or reject narrative reconstructions."
+        )
 
     reconstruction.is_approved = approval.is_approved
     reconstruction.victim_feedback = approval.feedback
@@ -160,6 +216,7 @@ def request_reconstruction_correction(
     """
     Allows the victim or authorized lawyer to request corrections.
     Re-runs reconstruction with feedback, producing a new Reconstruction record.
+    Professionals cannot modify or author patient statement corrections directly.
     """
     old_recon = db.query(Reconstruction).filter(Reconstruction.id == reconstruction_id).first()
     if not old_recon:
@@ -168,11 +225,20 @@ def request_reconstruction_correction(
     statement = old_recon.statement
     check_case_access(statement.case, current_user, write_access=True)
 
+    if current_user.role == "investigator" or (current_user.role != "admin" and current_user.id != statement.victim_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied: Only the patient author can request corrections to narrative reconstructions."
+        )
+
     # Re-run LLM reconstruction taking user correction notes into account
+    # (If live AI fails, raises LLMServiceError before modifying or creating any DB row)
     llm_output = reconstruction_service.reconstruct(
         original_text=statement.original_text,
         correction_feedback=correction.correction_notes
     )
+
+    ai_source = llm_output.get("ai_source", "demo")
 
     new_recon = Reconstruction(
         statement_id=statement.id,
@@ -181,6 +247,7 @@ def request_reconstruction_correction(
         unclear_portions=llm_output.get("unclear_portions", []),
         missing_information=llm_output.get("missing_information", []),
         preserved_uncertainties=llm_output.get("preserved_uncertainties", []),
+        ai_source=ai_source,
         requires_victim_review=True,
         is_approved=False,
         victim_feedback=f"Requested correction: {correction.correction_notes}"
@@ -195,7 +262,7 @@ def request_reconstruction_correction(
         target_type="Reconstruction",
         target_id=new_recon.id,
         user_id=current_user.id,
-        details=f"Created revised reconstruction #{new_recon.id} with correction notes",
+        details=f"Created revised reconstruction #{new_recon.id} with correction notes (source={ai_source})",
         ip_address=request.client.host if request.client else None
     )
 

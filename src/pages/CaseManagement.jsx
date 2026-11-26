@@ -32,10 +32,10 @@ export const CaseManagement = () => {
 
   const filteredCases = cases.filter((c) => {
     const matchesSearch = 
-      c.id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.incidentType.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      c.leadInvestigator.toLowerCase().includes(searchTerm.toLowerCase());
+      String(c.displayId || c.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      String(c.title || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      String(c.incidentType || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      String(c.leadInvestigator || '').toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesStatus = statusFilter === 'ALL' || c.status === statusFilter;
     const matchesPriority = priorityFilter === 'ALL' || c.priority === priorityFilter;
@@ -49,17 +49,17 @@ export const CaseManagement = () => {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <h1 className="font-serif-clean text-2xl sm:text-3xl font-bold text-[#172D46] tracking-tight">
-            Assigned Investigation Cases
+            Assigned Medico-Legal Cases
           </h1>
           <p className="text-xs text-[#5E7A91] mt-1 font-sans">
-            Official case docket assigned to your jurisdiction and clearance credentials.
+            Patient-authorized incident dockets and clinical-legal records assigned to your review credentials.
           </p>
         </div>
 
         {/* Multi-Agency Intake Policy Banner */}
         <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/90 backdrop-blur-md border border-[#D8D2C6] text-xs text-[#294D6B] shadow-2xs font-sans">
           <Lock className="w-3.5 h-3.5 text-[#294D6B] shrink-0" />
-          <span>Cases ingested automatically via secure 911/CAD &amp; Legal dispatch bridges.</span>
+          <span>Cases ingested automatically via secure 911/CAD, hospital HL7, and patient-authorized bridges.</span>
         </div>
       </div>
 
@@ -119,34 +119,43 @@ export const CaseManagement = () => {
       </div>
 
       {/* Cases Docket Grid matching Images 2 & 3 */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {filteredCases.map((caseItem) => {
-          const isSelected = caseItem.id === currentCase.id;
+      {filteredCases.length === 0 ? (
+        <div className="bg-white/90 backdrop-blur-md border border-[#D8D2C6] rounded-2xl p-12 text-center text-[#5E7A91] shadow-[0_4px_20px_rgba(23,45,70,0.05)]">
+          <Briefcase className="w-8 h-8 text-[#8FAFC4] mx-auto mb-2 opacity-60" />
+          <h3 className="font-serif-clean text-base font-bold text-[#172D46]">No Cases Found</h3>
+          <p className="text-xs text-[#5E7A91] mt-1 font-sans">
+            No incident dockets currently match the selected filter criteria or assignment credentials.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {filteredCases.map((caseItem) => {
+            const isSelected = caseItem.id === currentCase.id;
 
-          return (
-            <div
-              key={caseItem.id}
-              className={`bg-[#FCFBF9] border rounded-2xl p-6 transition-all duration-300 shadow-[0_4px_20px_rgba(23,45,70,0.05)] hover:shadow-[0_8px_30px_rgba(23,45,70,0.1)] flex flex-col justify-between relative overflow-hidden group ${
-                isSelected
-                  ? 'border-[#294D6B] ring-2 ring-[#294D6B]/20'
-                  : 'border-[#D8D2C6] hover:border-[#8FAFC4]'
-              }`}
-            >
-              {/* Subtle top accent highlight */}
-              <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-[#C5A77B]/40 to-transparent group-hover:via-[#C5A77B]/80 transition-all" />
+            return (
+              <div
+                key={caseItem.id}
+                className={`bg-[#FCFBF9] border rounded-2xl p-6 transition-all duration-300 shadow-[0_4px_20px_rgba(23,45,70,0.05)] hover:shadow-[0_8px_30px_rgba(23,45,70,0.1)] flex flex-col justify-between relative overflow-hidden group ${
+                  isSelected
+                    ? 'border-[#294D6B] ring-2 ring-[#294D6B]/20'
+                    : 'border-[#D8D2C6] hover:border-[#8FAFC4]'
+                }`}
+              >
+                {/* Subtle top accent highlight */}
+                <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-[#C5A77B]/40 to-transparent group-hover:via-[#C5A77B]/80 transition-all" />
 
-              <div>
-                <div className="flex items-start justify-between gap-3 mb-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-sm text-[#294D6B]">
-                      {caseItem.id}
-                    </span>
-                    {isSelected && (
-                      <span className="px-2 py-0.5 rounded-md bg-[#294D6B] text-[#E8E4DC] text-[10px] font-mono font-bold shadow-2xs">
-                        ACTIVE
+                <div>
+                  <div className="flex items-start justify-between gap-3 mb-2.5">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-sm text-[#294D6B]">
+                        {caseItem.displayId || caseItem.id}
                       </span>
-                    )}
-                  </div>
+                      {isSelected && (
+                        <span className="px-2 py-0.5 rounded-md bg-[#294D6B] text-[#E8E4DC] text-[10px] font-mono font-bold shadow-2xs">
+                          ACTIVE
+                        </span>
+                      )}
+                    </div>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <Badge variant={caseItem.priority} size="sm">
                       {caseItem.priority}
@@ -206,6 +215,7 @@ export const CaseManagement = () => {
           );
         })}
       </div>
+      )}
 
       {/* Case Details Modal */}
       {selectedCaseForModal && (

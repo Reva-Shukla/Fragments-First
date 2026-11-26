@@ -118,3 +118,9 @@ def victim_headers(victim_token):
 @pytest.fixture(scope="session")
 def investigator_headers(investigator_token):
     return {"Authorization": f"Bearer {investigator_token}"}
+
+
+@pytest.fixture(scope="session")
+def investigator_id(client, investigator_headers):
+    me_resp = client.get("/api/auth/me", headers=investigator_headers)
+    return me_resp.json()["id"]

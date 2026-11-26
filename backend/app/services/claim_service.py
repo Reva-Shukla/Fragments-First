@@ -1,6 +1,6 @@
 import re
 from typing import Dict, Any, List, Optional
-from app.services.llm_service import llm_service
+from app.services.llm_service import llm_service, LLMResponseFormatError
 
 
 class ClaimService:
@@ -80,11 +80,17 @@ Original Raw Text for Excerpt Verification:
         result = llm_service.generate_json(
             prompt=prompt,
             system_instruction=cls.ETHICAL_SYSTEM_INSTRUCTION,
-            demo_fallback=demo_fallback
+            demo_fallback=demo_fallback,
+            required_keys=["claims"],
         )
 
-        claims = result.get("claims", [])
+        is_live = result.get("_meta", {}).get("source") == "live"
+        claims = result.get("claims")
         if not isinstance(claims, list) or not claims:
+            if is_live:
+                raise LLMResponseFormatError(
+                    "Live AI claim extraction response did not contain a valid non-empty 'claims' list."
+                )
             claims = demo_fallback["claims"]
 
         # Ensure all required keys exist

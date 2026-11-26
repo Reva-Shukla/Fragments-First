@@ -55,15 +55,17 @@ export default function App() {
           <CaseProvider>
             <Routes>
               {/* ────────────────────────────────────────────────────────────
-                  PUBLIC LANDING & VICTIM PORTAL SPACE (Scoped victim-theme)
+                  PUBLIC LANDING & PATIENT / VICTIM PORTAL SPACE (Scoped victim-theme)
                   ──────────────────────────────────────────────────────────── */}
               <Route element={<VictimSpaceLayout />}>
                 {/* Landing Page */}
                 <Route path="/" element={<LandingPage />} />
 
-                {/* Victim Authentication */}
+                {/* Patient / Victim Authentication */}
                 <Route path="/victim/register" element={<VictimRegister />} />
                 <Route path="/victim/login" element={<VictimLogin />} />
+                <Route path="/patient/register" element={<VictimRegister />} />
+                <Route path="/patient/login" element={<VictimLogin />} />
 
                 {/* Protected Victim Routes (Role: victim only) */}
                 <Route
@@ -83,13 +85,33 @@ export default function App() {
                   <Route path="privacy" element={<PrivacyIdentity />} />
                   <Route path="help" element={<HelpGuidance />} />
                 </Route>
+
+                {/* Protected Patient Route Aliases (Role: victim only) */}
+                <Route
+                  path="/patient"
+                  element={
+                    <ProtectedRoute allowedRoles={['victim']}>
+                      <Outlet />
+                    </ProtectedRoute>
+                  }
+                >
+                  <Route index element={<Navigate to="/patient/dashboard" replace />} />
+                  <Route path="dashboard" element={<VictimDashboard />} />
+                  <Route path="statement" element={<MyStatement />} />
+                  <Route path="submissions" element={<MySubmissions />} />
+                  <Route path="redaction" element={<RedactionStudio />} />
+                  <Route path="receipts" element={<ConsentReceipts />} />
+                  <Route path="privacy" element={<PrivacyIdentity />} />
+                  <Route path="help" element={<HelpGuidance />} />
+                </Route>
               </Route>
 
               {/* ────────────────────────────────────────────────────────────
-                  AUTHORITY PORTAL SPACE (Preserved Navy + Beige commit 17331b2)
+                  PROFESSIONAL / AUTHORITY PORTAL SPACE (Preserved Navy + Beige)
                   ──────────────────────────────────────────────────────────── */}
-              {/* Authority Authentication */}
+              {/* Professional / Authority Authentication */}
               <Route path="/authority/login" element={<Login />} />
+              <Route path="/professional/login" element={<Login />} />
               <Route path="/login" element={<Navigate to="/authority/login" replace />} />
 
               {/* Protected Authority Platform Shell (Roles: investigator, admin) */}
@@ -102,6 +124,28 @@ export default function App() {
                 }
               >
                 <Route index element={<Navigate to="/authority/dashboard" replace />} />
+                <Route path="dashboard" element={<Dashboard />} />
+                <Route path="cases" element={<CaseManagement />} />
+                <Route path="statement-review" element={<StatementReview />} />
+                <Route path="evidence" element={<EvidenceExplorer />} />
+                <Route path="claim-verification" element={<ClaimVerification />} />
+                <Route path="timeline" element={<TimelineAnalysis />} />
+                <Route path="correlation" element={<ServiceCorrelation />} />
+                <Route path="root-cause" element={<RootCauseAnalysis />} />
+                <Route path="reports" element={<InvestigationReports />} />
+                <Route path="audit-logs" element={<AuditLogs />} />
+              </Route>
+
+              {/* Protected Professional Platform Shell Aliases (Roles: investigator, admin) */}
+              <Route
+                path="/professional"
+                element={
+                  <ProtectedRoute allowedRoles={['investigator', 'admin']}>
+                    <AppLayout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route index element={<Navigate to="/professional/dashboard" replace />} />
                 <Route path="dashboard" element={<Dashboard />} />
                 <Route path="cases" element={<CaseManagement />} />
                 <Route path="statement-review" element={<StatementReview />} />
