@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import VictimLayout from '../../components/victim/VictimLayout';
 import { casesApi, statementsApi, reconstructionApi } from '../../api/client';
 import Spinner from '../../components/victim/Spinner';
@@ -9,7 +10,7 @@ import {
   Clock
 } from 'lucide-react';
 
-function StatementCard({ statement }) {
+function StatementCard({ statement, onContinueDraft }) {
   const [recons, setRecons] = useState(null);
   const [loadingRecons, setLoadingRecons] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -41,15 +42,19 @@ function StatementCard({ statement }) {
     <div className={`statement-card ${statement.is_draft ? 'is-draft' : 'is-submitted'} hover:border-[#C5A77B]/80 transition-all`}>
       <div className="statement-meta">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="receipt-id">FF-STMT-{String(statement.id).padStart(6, '0')}</span>
+          <span className="receipt-id">Narrative ID: {statement.id ?? 'Not provided'}</span>
           <span className={`badge ${statement.is_draft ? 'badge-amber' : 'badge-green'}`}>
             {statement.is_draft ? 'Private Draft' : 'Submitted'}
           </span>
-          <span className="badge badge-muted">v{statement.version}</span>
+          <span className="badge badge-muted">v{statement.version ?? 'Not provided'}</span>
         </div>
         <div className="flex items-center gap-1.5 text-xs text-[#5E7A91]">
           <Clock className="w-3.5 h-3.5 text-[#8FAFC4]" />
-          <span>{new Date(statement.created_at).toLocaleString()}</span>
+          <span>
+            {statement.created_at && !Number.isNaN(new Date(statement.created_at).getTime())
+              ? new Date(statement.created_at).toLocaleString()
+              : 'Date not provided'}
+          </span>
         </div>
       </div>
 
@@ -58,6 +63,15 @@ function StatementCard({ statement }) {
       </div>
 
       <div className="flex items-center gap-2 flex-wrap pt-1">
+        {statement.is_draft && (
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => onContinueDraft(statement)}
+          >
+            Continue private draft
+          </button>
+        )}
         {!statement.is_draft && (
           <button
             type="button"
@@ -110,9 +124,11 @@ function StatementCard({ statement }) {
                   </span>
                   <div className="flex items-center gap-1.5 flex-wrap">
                     {r.ai_source === 'live' ? (
-                      <span className="badge badge-blue">Live AI</span>
+                      <span className="badge badge-blue">Live provider</span>
+                    ) : r.ai_source === 'demo' ? (
+                      <span className="badge badge-amber">Synthetic demo</span>
                     ) : (
-                      <span className="badge badge-amber">Simulated Demo</span>
+                      <span className="badge badge-muted">Source not provided</span>
                     )}
                     {r.is_approved === true && <span className="badge badge-green">Approved by you</span>}
                     {r.is_approved === false && r.victim_feedback && <span className="badge badge-rose">Correction Requested</span>}
@@ -142,6 +158,9 @@ function StatementCard({ statement }) {
 }
 
 export default function MySubmissions() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const basePrefix = location.pathname.startsWith('/patient') ? '/patient' : '/victim';
   const [statementsMap, setStatementsMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all');
@@ -189,6 +208,9 @@ export default function MySubmissions() {
   const drafts = allStatements.filter((s) => s.is_draft);
   const submitted = allStatements.filter((s) => !s.is_draft);
   const shown = activeTab === 'drafts' ? drafts : activeTab === 'submitted' ? submitted : allStatements;
+  const continueDraft = (statement) => {
+    navigate(`${basePrefix}/statement`, { state: { draftId: statement.id } });
+  };
 
   return (
     <VictimLayout>
@@ -196,8 +218,8 @@ export default function MySubmissions() {
       <div className="page-header">
         <h1 className="page-header-title">My Submissions</h1>
         <p className="page-header-subtitle">
-          All your documented accounts — private drafts and submitted records — accessible in one place.
-          Private drafts are kept strictly for you alone, while submitted records are available to authorized healthcare and medico-legal professionals.
+          Review your health narratives and continue a private draft when you are ready.
+          Drafts are excluded from assigned-professional sharing; administrators may have broader access. Submitted narratives are available to assigned professionals only when the health history's consent settings allow access.
         </p>
       </div>
 
@@ -247,7 +269,7 @@ export default function MySubmissions() {
             {loadError
               ? 'Some records could not be retrieved. Retry before treating this list as complete.'
               : activeTab === 'drafts'
-              ? "You haven't saved any drafts. Drafts are private and never shared."
+              ? "You haven't saved any drafts. Drafts are excluded from assigned-professional sharing; administrators may have broader access."
               : activeTab === 'submitted'
               ? "You haven't submitted any narratives yet. You can submit when you feel completely ready."
               : "You haven't documented any narratives yet. There is no rush — take your time."}
@@ -258,7 +280,7 @@ export default function MySubmissions() {
           {shown
             .slice()
             .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-            .map((s) => <StatementCard key={s.id} statement={s} />)}
+            .map((s) => <StatementCard key={s.id} statement={s} onContinueDraft={continueDraft} />)}
         </div>
       )}
     </VictimLayout>

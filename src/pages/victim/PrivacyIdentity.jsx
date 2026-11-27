@@ -9,13 +9,14 @@ import {
 
 export default function PrivacyIdentity() {
   const { user, displayName } = useAuth();
+  const accountDate = user?.created_at ? new Date(user.created_at) : null;
 
   return (
     <VictimLayout>
       <div className="page-header">
         <h1 className="page-header-title">Account Security &amp; Privacy</h1>
         <p className="page-header-subtitle">
-          Transparent accounting of how your identity is isolated, protected, and managed within Fragments First.
+          Account details shown by the platform and how narrative sharing is controlled.
         </p>
       </div>
 
@@ -31,9 +32,9 @@ export default function PrivacyIdentity() {
             {(displayName || 'P').charAt(0).toUpperCase()}
           </div>
           <div>
-            <div className="font-brand text-xl font-bold text-[#172D46]">{displayName || 'Private Patient Account'}</div>
+            <div className="font-brand text-xl font-bold text-[#172D46]">{displayName || 'Patient Account'}</div>
             <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#FAF6EF] border border-[#C5A77B]/50 mt-1">
-              <span className="text-[10px] font-mono text-[#8E6E3C] uppercase tracking-wider font-semibold">Protected Pseudonymous Patient Alias</span>
+              <span className="text-[10px] font-mono text-[#8E6E3C] uppercase tracking-wider font-semibold">Display name</span>
             </div>
           </div>
         </div>
@@ -56,70 +57,70 @@ export default function PrivacyIdentity() {
       <div className="card mb-6">
         <div className="flex items-center gap-2 mb-3">
           <Key className="w-4 h-4 text-[#294D6B]" />
-          <h2 className="section-title mb-0">Account Information &amp; Isolation</h2>
+          <h2 className="section-title mb-0">Account Information</h2>
         </div>
         <div className="flex flex-col gap-2">
           <div className="receipt-detail-row">
-            <strong>Internal Account Reference</strong>
+            <strong>Account ID</strong>
             <span className="font-mono text-xs text-[#294D6B] font-semibold">
-              FF-{String(user?.id || '00000000').padStart(8, '0')}
+              {user?.id ?? 'Not provided'}
             </span>
           </div>
           <div className="receipt-detail-row">
-            <strong>Access Tier</strong>
-            <span className="font-medium text-[#172D46]">Private Victim Account</span>
+            <strong>Account Type</strong>
+            <span className="font-medium text-[#172D46]">Patient</span>
           </div>
           <div className="receipt-detail-row">
             <strong>Account Established</strong>
             <span className="text-xs text-[#5E7A91]">
-              {user?.created_at ? new Date(user.created_at).toLocaleDateString() : 'Active Docket'}
+              {accountDate && !Number.isNaN(accountDate.getTime()) ? accountDate.toLocaleDateString() : 'Not provided'}
             </span>
           </div>
           <div className="receipt-detail-row border-b-0">
             <strong>Sign-In Credential (Email)</strong>
-            <span className="font-mono text-xs text-[#8FAFC4]">●●●●●●●●@●●●●●● (Masked for Security)</span>
+            <span className="font-mono text-xs text-[#8FAFC4]">Not displayed</span>
           </div>
         </div>
         <p className="form-hint mt-3">
-          Your email address is utilized solely for cryptographic authentication. It is never rendered in public-facing interfaces or shared with investigative personnel.
+          Your email is associated with this account and used to sign in. The full address is not displayed on this page.
         </p>
       </div>
 
-      {/* What Authorities See */}
+      {/* Access and sharing */}
       <div className="card mb-6">
         <div className="flex items-center gap-2 mb-3">
           <ShieldCheck className="w-4 h-4 text-[#1E6B52]" />
-          <h2 className="section-title mb-0">What Authorized Authorities Can Access</h2>
+          <h2 className="section-title mb-0">Narrative Access &amp; Sharing</h2>
         </div>
         <ul className="info-list text-xs space-y-2">
-          <li>The contents of statements that you have <strong>explicitly submitted</strong> (never drafts)</li>
-          <li>Your internal account reference identifier (never your personal email address)</li>
-          <li>Formal digital submission timestamps and reference tracking numbers</li>
-          <li>AI narrative reconstructions that <strong>you have reviewed and approved</strong></li>
+          <li>Assigned professionals may access submitted narratives when the health history has active consent and an assignment. The consent scope determines which records are available.</li>
+          <li>Drafts are excluded from assigned-professional sharing.</li>
+          <li>Platform administrators may have broader system access, including access beyond assigned-professional sharing rules.</li>
+          <li>Patient approval records your review of an AI-assisted reconstruction; it does not mean the content was clinically verified.</li>
         </ul>
         <div className="notice notice-muted mt-4">
-          <strong className="text-xs text-[#172D46]">Draft Confidentiality Guarantee:</strong>
+          <strong className="text-xs text-[#172D46]">About draft access:</strong>
           <span className="text-xs text-[#5E7A91] block mt-0.5">
-            Private drafts are never exposed to investigative authorities, legal representatives, or administrators.
+            Drafts are excluded from assigned-professional sharing, but this page is not a complete system-access or audit log.
           </span>
         </div>
       </div>
 
-      {/* Honest Privacy Statement */}
+      {/* Platform information */}
       <div className="card card-glow-rose">
         <div className="flex items-center gap-2 mb-3">
           <Sparkles className="w-4 h-4 text-[#C5A77B]" />
-          <h2 className="section-title mb-0">Honest Transparency Commitment</h2>
+          <h2 className="section-title mb-0">Platform Information</h2>
         </div>
         <ul className="info-list text-xs space-y-2.5">
           <li>
-            Fragment First provides <strong>pseudonymous isolation</strong> rather than unqualified anonymity. Your account is tied to a secure email address for legal integrity.
+            Your account is associated with the sign-in email address. A display name does not make the account anonymous.
           </li>
           <li>
-            Your original statement fragments are preserved verbatim and can never be retroactively altered by algorithmic systems.
+            Review AI-assisted text against your original narrative. Generated content may contain errors or omissions.
           </li>
           <li>
-            No device fingerprinting, biometric profiling, or background tracking mechanisms are ever deployed.
+            This page displays the account fields returned by the platform; it does not show every access event or system permission.
           </li>
         </ul>
       </div>

@@ -47,8 +47,31 @@ function formatCaseStatus(status) {
     case 'closed':
       return { label: 'Closed', badgeClass: 'badge-muted' };
     default:
-      return { label: status || 'Recorded', badgeClass: 'badge-blue' };
+      return { label: status || 'Status not provided', badgeClass: 'badge-muted' };
   }
+}
+
+function getSharingState(caseItem) {
+  if (
+    typeof caseItem?.patient_consent_granted !== 'boolean' ||
+    typeof caseItem?.patient_consent_revoked !== 'boolean' ||
+    typeof caseItem?.patient_consent_scope !== 'string'
+  ) {
+    return 'unavailable';
+  }
+  if (
+    !caseItem.patient_consent_granted ||
+    caseItem.patient_consent_revoked ||
+    caseItem.patient_consent_scope === 'none'
+  ) {
+    return 'inactive';
+  }
+  if (caseItem.patient_consent_expires_at) {
+    const expiresAt = new Date(caseItem.patient_consent_expires_at).getTime();
+    if (!Number.isFinite(expiresAt)) return 'unavailable';
+    if (expiresAt <= Date.now()) return 'expired';
+  }
+  return 'active';
 }
 
 export default function VictimDashboard() {
@@ -59,11 +82,14 @@ export default function VictimDashboard() {
   const [greeting] = useState(getTimeGreeting);
   const [loading, setLoading] = useState(true);
   const [cases, setCases] = useState([]);
+  const [privateDrafts, setPrivateDrafts] = useState([]);
   const [supportingRecords, setSupportingRecords] = useState([]);
+  const [loadError, setLoadError] = useState('');
   const [stats, setStats] = useState({
     total: null,
     drafts: null,
     submitted: null,
+    approved: null,
     evidence: null,
   });
   const [dataHealth, setDataHealth] = useState({
@@ -87,12 +113,16 @@ export default function VictimDashboard() {
       const { data } = await casesApi.list();
       if (!mountedRef.current || requestSeqRef.current !== seq) return;
 
-      const caseList = Array.isArray(data) ? data : [];
+      if (!Array.isArray(data)) {
+        throw new Error('The health history response was not in the expected format.');
+      }
+      const caseList = data;
       setCases(caseList);
 
       if (caseList.length === 0) {
+        setPrivateDrafts([]);
         setSupportingRecords([]);
-        setStats({ total: 0, drafts: 0, submitted: 0, evidence: 0 });
+        setStats({ total: 0, drafts: 0, submitted: 0, approved: 0, evidence: 0 });
         setDataHealth({ cases: 'ready', statements: 'ready', evidence: 'ready' });
         return;
       }
@@ -106,23 +136,48 @@ export default function VictimDashboard() {
 
       let drafts = 0;
       let submitted = 0;
+      let approved = 0;
       let stmtFailures = 0;
+      const allNarratives = [];
       statementResults.forEach((res) => {
-        if (res.status === 'fulfilled') {
-          const stmts = Array.isArray(res.value?.data) ? res.value.data : [];
-          drafts += stmts.filter((s) => s.is_draft).length;
-          submitted += stmts.filter((s) => !s.is_draft).length;
-        } else {
+        if (res.status !== 'fulfilled' || !Array.isArray(res.value?.data)) {
           stmtFailures += 1;
+          return;
+        }
+        allNarratives.push(...res.value.data);
+      });
+      allNarratives.forEach((statement) => {
+        if (statement.is_draft || statement.status === 'draft') {
+          drafts += 1;
+        } else {
+          submitted += 1;
+          if (
+            statement.status === 'approved' ||
+            statement.reconstructions?.some((reconstruction) => reconstruction.is_approved === true)
+          ) {
+            approved += 1;
+          }
         }
       });
+      const draftItems = statementResults.flatMap((res, index) => {
+        if (res.status !== 'fulfilled' || !Array.isArray(res.value?.data)) return [];
+        return res.value.data
+          .filter((statement) => statement.is_draft || statement.status === 'draft')
+          .map((statement) => ({
+            ...statement,
+            caseId: caseList[index].id,
+            caseTitle: caseList[index].title || `Health history ${caseList[index].id}`,
+          }));
+      });
+      draftItems.sort((a, b) => new Date(b.updated_at || b.created_at || 0) - new Date(a.updated_at || a.created_at || 0));
+      setPrivateDrafts(draftItems.slice(0, 3));
 
       const allEvidence = [];
       let evFailures = 0;
       evidenceResults.forEach((res, idx) => {
-        if (res.status === 'fulfilled') {
-          const items = Array.isArray(res.value?.data?.items) ? res.value.data.items : [];
-          const parentTitle = caseList[idx]?.title || `Case #${caseList[idx]?.id}`;
+        if (res.status === 'fulfilled' && Array.isArray(res.value?.data?.items)) {
+          const items = res.value.data.items;
+          const parentTitle = caseList[idx]?.title || `Health history ${caseList[idx]?.id}`;
           items.forEach((ev) => allEvidence.push({ ...ev, caseTitle: parentTitle }));
         } else {
           evFailures += 1;
@@ -147,6 +202,7 @@ export default function VictimDashboard() {
         total: caseList.length,
         drafts: statementsStatus === 'error' ? null : drafts,
         submitted: statementsStatus === 'error' ? null : submitted,
+        approved: statementsStatus === 'error' ? null : approved,
         evidence: evidenceStatus === 'error' ? null : allEvidence.length,
       });
       setDataHealth({
@@ -157,9 +213,11 @@ export default function VictimDashboard() {
     } catch {
       if (!mountedRef.current || requestSeqRef.current !== seq) return;
       setCases([]);
+      setPrivateDrafts([]);
       setSupportingRecords([]);
-      setStats({ total: null, drafts: null, submitted: null, evidence: null });
+      setStats({ total: null, drafts: null, submitted: null, approved: null, evidence: null });
       setDataHealth({ cases: 'error', statements: 'error', evidence: 'error' });
+      setLoadError('Your health histories could not be retrieved. Please retry.');
     } finally {
       if (mountedRef.current && requestSeqRef.current === seq) {
         setLoading(false);
@@ -175,6 +233,7 @@ export default function VictimDashboard() {
   const loadDashboard = () => {
     const seq = ++requestSeqRef.current;
     setLoading(true);
+    setLoadError('');
     setDataHealth({ cases: 'loading', statements: 'loading', evidence: 'loading' });
     applyFetchResult(seq);
   };
@@ -194,13 +253,13 @@ export default function VictimDashboard() {
   const statItems = [
     {
       id: 'stat-case-records',
-      label: 'Case Records',
+      label: 'Health Histories',
       value: stats.total,
       sub:
         stats.total === null
           ? 'Unable to retrieve'
           : stats.total === 0
-            ? 'No case records yet'
+            ? 'No health histories yet'
             : 'Total associated records',
     },
     {
@@ -219,7 +278,7 @@ export default function VictimDashboard() {
       sub:
         stats.drafts === null
           ? 'Unable to retrieve'
-          : 'Saved privately for your eyes',
+          : 'Excluded from assigned-professional sharing',
     },
     {
       id: 'stat-supporting-records',
@@ -238,8 +297,8 @@ export default function VictimDashboard() {
       to: `${basePrefix}/statement`,
       icon: PenTool,
       iconTone: 'blue',
-      title: 'Document Narrative',
-      description: 'Write or record memories at your own pace and save drafts privately.',
+      title: 'Start a health narrative',
+      description: 'Write or record in your own words, with optional prompts and private drafts.',
     },
     {
       id: 'dash-view-submissions',
@@ -255,8 +314,8 @@ export default function VictimDashboard() {
       icon: ShieldCheck,
       iconTone: 'gold',
       title: 'Supporting Records & Redaction',
-      badge: 'On-Device Privacy Tool',
-      description: 'Mask sensitive details from medical or lab records inside your browser.',
+      badge: 'Prototype only',
+      description: 'Local masking preview; not secure document redaction.',
     },
     {
       id: 'dash-help',
@@ -267,6 +326,14 @@ export default function VictimDashboard() {
       description: 'Understand how drafts, consent controls, and AI assistance work.',
     },
   ];
+
+  const sharingCounts = cases.reduce(
+    (counts, caseItem) => {
+      counts[getSharingState(caseItem)] += 1;
+      return counts;
+    },
+    { active: 0, inactive: 0, expired: 0, unavailable: 0 },
+  );
 
   return (
     <VictimLayout>
@@ -282,7 +349,7 @@ export default function VictimDashboard() {
           Your story unfolds at your own pace.
         </p>
         <p className="victim-welcome-subtitle">
-          Document health incidents, symptoms, and care timelines in your own words. Drafts stay private until you choose to submit them.
+          Start a health narrative in your own words, continue a private draft, or review previous submissions. You decide when to manage sharing.
         </p>
       </header>
 
@@ -296,7 +363,7 @@ export default function VictimDashboard() {
                 We could not retrieve your workspace records.
               </strong>
               <p className="text-xs text-[#40566B] mt-0.5 mb-0">
-                Record counts are hidden rather than shown as zero while the connection is unavailable.
+                {loadError || 'Record counts are hidden rather than shown as zero while the connection is unavailable.'}
               </p>
             </div>
           </div>
@@ -324,12 +391,12 @@ export default function VictimDashboard() {
                 {dataHealth.statements === 'error'
                   ? 'Narrative counts are temporarily unavailable. '
                   : dataHealth.statements === 'partial'
-                    ? 'Narrative counts for some case records could not be retrieved. '
+                    ? 'Narrative counts for some health histories could not be retrieved. '
                     : ''}
                 {dataHealth.evidence === 'error'
                   ? 'Supporting record counts are temporarily unavailable.'
                   : dataHealth.evidence === 'partial'
-                    ? 'Supporting files for some case records could not be retrieved.'
+                    ? 'Supporting files for some health histories could not be retrieved.'
                     : ''}
               </p>
             </div>
@@ -362,7 +429,7 @@ export default function VictimDashboard() {
             id="dash-signature-cta"
             className="victim-signature-cta"
           >
-            <span>Open your narrative</span>
+            <span>Start or continue a health narrative</span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </Link>
         </div>
@@ -462,6 +529,9 @@ export default function VictimDashboard() {
                   <strong className="victim-legend-count">{draftCount}</strong>
                 </div>
               </div>
+              <p className="text-xs text-[#40566B] mt-3 mb-0">
+                Patient-approved narratives: {stats.approved === null ? 'Unavailable' : stats.approved}. Patient approval is not clinical verification.
+              </p>
             </div>
           )}
         </div>
@@ -476,8 +546,25 @@ export default function VictimDashboard() {
               <div className="victim-mini-kicker">PRIVACY &amp; CONSENT</div>
               <h2 className="section-title mb-2">Consent-Controlled Access</h2>
               <p className="text-[13.5px] text-[#40566B] leading-relaxed mb-4">
-                Private drafts stay hidden from reviewing professionals. Submitting a narrative makes it eligible for review only when matching consent is granted — review, scope, or revoke sharing anytime.
+                Drafts are excluded from assigned-professional sharing; administrators may have broader access. Submitted narratives follow each health history's backend-enforced consent and assignment settings.
               </p>
+              <div className="text-xs text-[#40566B] space-y-1 mb-4" aria-live="polite">
+                <p className="m-0">
+                  Sharing status:{' '}
+                  {loading
+                    ? 'Loading'
+                    : dataHealth.cases === 'error'
+                      ? 'Unavailable'
+                      : cases.length === 0
+                        ? 'No health histories yet'
+                        : `${sharingCounts.active} active · ${sharingCounts.inactive} inactive · ${sharingCounts.expired} expired · ${sharingCounts.unavailable} unavailable`}
+                </p>
+                {!loading && dataHealth.cases === 'ready' && (
+                  <p className="m-0">
+                    Patient-approved narratives: {stats.approved === null ? 'Unavailable' : stats.approved}
+                  </p>
+                )}
+              </div>
               <Link
                 to={`${basePrefix}/receipts`}
                 id="dash-manage-consent"
@@ -489,6 +576,58 @@ export default function VictimDashboard() {
             </div>
           </div>
         </div>
+      </section>
+
+      <section aria-labelledby="continue-drafts-heading" className="mt-8">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 id="continue-drafts-heading" className="section-title mb-0">Continue private drafts</h2>
+          <Link to={`${basePrefix}/submissions`} className="victim-inline-action-link">
+            <span>Review all submissions</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+        {loading ? (
+          <div className="card text-sm text-[#40566B]" role="status">Loading your private drafts...</div>
+        ) : dataHealth.statements === 'error' ? (
+          <div className="card text-sm text-[#40566B]" role="alert">
+            Private drafts are unavailable right now. Retry to check again.
+          </div>
+        ) : privateDrafts.length > 0 ? (
+          <div className="flex flex-col gap-3">
+            {privateDrafts.map((draft) => (
+              <div key={draft.id} className="card victim-record-row">
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm text-[#172D46]">{draft.caseTitle}</div>
+                  <p className="text-xs text-[#40566B] mt-1 mb-0">
+                    Private draft · {draft.updated_at || draft.created_at
+                      ? formatRecordDate(draft.updated_at || draft.created_at)
+                      : 'Date not provided'}
+                  </p>
+                </div>
+                <Link
+                  to={`${basePrefix}/statement`}
+                  state={{ draftId: draft.id }}
+                  className="victim-inline-action-link shrink-0"
+                  aria-label={`Continue private draft for ${draft.caseTitle}`}
+                >
+                  <span>Continue</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+            ))}
+            {dataHealth.statements === 'partial' && (
+              <p className="text-xs text-[#805C30] mb-0">Some health histories could not be checked; more drafts may exist.</p>
+            )}
+          </div>
+        ) : dataHealth.statements === 'partial' ? (
+          <div className="card text-sm text-[#40566B]" role="status">
+            Drafts could not be confirmed for every health history. Retry or review submissions for available records.
+          </div>
+        ) : (
+          <div className="card text-sm text-[#40566B]">
+            No private drafts were returned. Start a health narrative whenever you feel ready.
+          </div>
+        )}
       </section>
 
       {/* Secondary Quick Actions */}
@@ -535,12 +674,12 @@ export default function VictimDashboard() {
         </div>
       </section>
 
-      {/* Associated Case Records List */}
+      {/* Health Histories List */}
       {!loading && dataHealth.cases === 'ready' && cases.length > 0 && (
         <section aria-labelledby="case-records-heading" className="mt-8">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h2 id="case-records-heading" className="section-title mb-0">
-              Your Associated Case Records
+              Your Health Histories
             </h2>
             <span className="text-xs font-mono text-[#40566B]">
               {cases.length} {cases.length === 1 ? 'record' : 'records'}
@@ -560,7 +699,7 @@ export default function VictimDashboard() {
                         {c.title}
                       </div>
                       <div className="text-xs text-[#40566B] font-mono mt-0.5">
-                        Record FF-{String(c.id).padStart(6, '0')} · Opened {formatRecordDate(c.created_at)}
+                        Health history ID {c.id} · Created {formatRecordDate(c.created_at)}
                       </div>
                     </div>
                   </div>
@@ -617,12 +756,12 @@ export default function VictimDashboard() {
       {!loading && dataHealth.cases === 'ready' && cases.length === 0 && (
         <div id="dash-empty-notice" className="notice notice-cerulean mt-8">
           <span>
-            You have not initiated a narrative record yet. Open{' '}
+            You have not created a health history yet. Start{' '}
             <Link
               to={`${basePrefix}/statement`}
               className="font-semibold underline text-[#172D46] hover:text-[#294D6B]"
             >
-              Health &amp; Incident Narrative
+              a health narrative
             </Link>{' '}
             to begin in your own time whenever you feel ready.
           </span>

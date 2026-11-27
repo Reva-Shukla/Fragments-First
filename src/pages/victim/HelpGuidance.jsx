@@ -15,11 +15,11 @@ const SECTIONS = [
     icon: Sparkles,
     color: '#C5A77B',
     items: [
-      'You document your health incident, symptoms, and experiences in your own words — fragments, incomplete notes, approximate times, and partial memories are all valid.',
-      'Your narrative is saved exactly as you enter it and is never altered or overwritten.',
-      'You can save a private draft at any time and return later. Drafts are never transmitted to authorities or reviewing professionals.',
-      'When you feel ready, you choose to submit. Only submitted narratives are shared with authorized healthcare and medico-legal professionals.',
-      'You always remain in total control of what is finalized and shared.',
+      'Describe health concerns, symptoms, care, or experiences in your own words. Fragments, incomplete notes, approximate times, and uncertainty are welcome.',
+      'Drafts can be updated before submission. Submitted narratives remain separate from AI-assisted reconstructions.',
+      'Drafts are excluded from assigned-professional sharing. Platform administrators may have broader system access.',
+      'Assigned-professional access to submitted narratives depends on active consent, its sharing scope, and an assignment. Review these settings before submitting.',
+      'You can pause and return when you feel ready.',
     ],
   },
   {
@@ -27,12 +27,12 @@ const SECTIONS = [
     icon: Inbox,
     color: '#294D6B',
     items: [
-      'Your submitted narrative is stored securely in an immutable chain-of-custody format associated with your case docket.',
-      'Authorized healthcare and legal professionals assigned to your case can access your submitted documentation.',
-      'An AI reconstruction may be generated to help care teams understand your timeline and symptoms more clearly.',
-      'You will be asked to review and approve any AI reconstruction before it is treated as final.',
-      'You can request corrections or revisions to the AI version at any time.',
-      'This remains your private sanctuary — take time to review whenever you feel comfortable.',
+      'Your submitted narrative is associated with a health history in your account.',
+      'Assigned professionals may access submitted narratives when active consent and an assignment are in place. The consent scope determines which records are available.',
+      'An AI-assisted reconstruction may be available alongside the original narrative. Review it for errors, omissions, and uncertainty.',
+      'Patient approval records your review; it is not clinical verification.',
+      'Use the available review or correction options if you want changes to a reconstruction.',
+      'Take time to review whenever you feel comfortable.',
     ],
   },
   {
@@ -40,11 +40,10 @@ const SECTIONS = [
     icon: Brain,
     color: '#C5A77B',
     items: [
-      'AI assists by structuring fragmented statements into readable chronological narratives.',
-      'It preserves all uncertainties, hesitations, and approximate times exactly as you expressed them.',
-      'It explicitly marks unclear portions and highlights what could not be determined.',
-      'It never invents or hallucinates facts or symptoms that were not in your original account.',
-      'It never scores credibility, believability, or truthfulness.',
+      'AI may organize patient-provided details into a readable narrative.',
+      'Generated text can contain errors or omissions. Compare it with your original wording and correct anything that does not reflect your account.',
+      'Uncertain or missing information should remain uncertain; do not treat generated wording as confirmed.',
+      'AI-assisted text is not a diagnosis, clinical assessment, or treatment recommendation.',
     ],
   },
   {
@@ -52,11 +51,9 @@ const SECTIONS = [
     icon: ShieldAlert,
     color: '#9B2C2C',
     items: [
-      'AI does NOT provide medical diagnoses, clinical triage decisions, or legal determinations.',
-      'AI does not invent, extrapolate, or fabricate any facts, symptoms, or events.',
-      'AI does not determine guilt, innocence, liability, or credibility.',
-      'AI reconstructions are never automatically submitted or finalized without your explicit review and sign-off.',
-      'AI does not access your device, microphone, camera, or location in the background.',
+      'The platform is not a substitute for clinical assessment, diagnosis, triage, or treatment advice.',
+      'A patient-approved reconstruction is not a clinically verified record.',
+      'A reconstruction may be shared under the health history consent scope; an all-submitted scope can allow access before patient approval.',
     ],
   },
   {
@@ -64,7 +61,7 @@ const SECTIONS = [
     icon: HeartHandshake,
     color: '#1E6B52',
     items: [
-      'If you need human support, please speak with your patient advocate, care coordinator, or legal representative.',
+      'If you need human support, consider reaching out to a care coordinator, patient advocate, or someone you trust.',
       'Fragments First is a documentation and navigation tool — not a substitute for emergency medical care or psychological crisis intervention.',
       'In a medical or life-threatening emergency, call 911 (or your local emergency services) immediately.',
       'National Crisis Lifeline: Dial or text 988 for free, confidential mental health and emotional support 24/7.',
@@ -78,7 +75,7 @@ export default function HelpGuidance() {
       <div className="page-header">
         <h1 className="page-header-title">Help &amp; Guidance</h1>
         <p className="page-header-subtitle">
-          Everything you need to know regarding platform boundaries, evidentiary integrity, and how your privacy is protected.
+          Information about platform behavior, sharing controls, and the limits of AI-assisted documentation.
         </p>
       </div>
 
@@ -86,9 +83,9 @@ export default function HelpGuidance() {
         <div className="flex items-start gap-2.5">
           <ShieldCheck className="w-5 h-5 text-[#294D6B] shrink-0 mt-0.5" />
           <div className="text-xs leading-relaxed">
-            <strong className="text-[#172D46] font-semibold text-sm">You are in complete control.</strong>
+            <strong className="text-[#172D46] font-semibold text-sm">Your sharing settings matter.</strong>
             <p className="text-[#5E7A91] mt-0.5 mb-0">
-              Nothing is shared without your explicit authorization. There is no time limit and no penalty for pausing. Take breaks whenever you need to.
+              Review the consent scope for each health history. Assigned-professional access requires active consent and an assignment; platform administrators may have broader access. There is no time limit or penalty for pausing.
             </p>
           </div>
         </div>

@@ -60,8 +60,8 @@ export default function VictimLayout({ children }) {
   const patientSessionSlot = (
     <div className="ff-sidebar-patient-session">
       <span className="ff-sidebar-alias-dot" aria-hidden="true" />
-      <span className="ff-sidebar-alias-name" title={displayName || 'Private Patient Account'}>
-        {displayName || 'Private Patient Account'}
+      <span className="ff-sidebar-alias-name" title={displayName || 'Patient Account'}>
+        {displayName || 'Patient Account'}
       </span>
       {isDemoSession && <span className="ff-sidebar-demo-pill">Demo</span>}
     </div>

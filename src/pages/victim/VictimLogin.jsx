@@ -105,9 +105,9 @@ export default function VictimLogin() {
       badgeLabel="Patient Space · Trauma-Informed Care"
       headline="Your story. Your pace."
       cursiveAccent="Every fragment matters."
-      supportingText="Sign in to return to your private documentation workspace. Nothing is finalized or shared with reviewing professionals without your explicit consent."
+      supportingText="Sign in to continue documenting at your own pace. Sharing with assigned professionals depends on each health history's consent settings and assignment."
       asideNoteTitle="Consent & Privacy"
-      asideNote="Your chosen display alias represents your profile in shared views, while drafts and private notes remain under your direct control."
+      asideNote="Your display name may appear in shared views. Drafts are excluded from assigned-professional sharing; platform administrators may have broader access."
       footerLinks={
         <Link to="/" className="auth-footer-link auth-focus-ring">
           ← Return to Fragments First Home
@@ -241,11 +241,11 @@ export default function VictimLogin() {
         <p className="text-[#3E5970] m-0">
           New to Fragments First?{' '}
           <Link to={`${basePrefix}/register`} className="auth-inline-link auth-focus-ring">
-            Create a private patient account
+            Create a patient account
           </Link>
         </p>
         <p className="text-[#4A657C] text-[12.5px] m-0">
-          Healthcare, clinical, or legal professional?{' '}
+          Healthcare or clinical professional?{' '}
           <Link to="/authority/login" className="auth-gold-link auth-focus-ring">
             Go to Professional Portal →
           </Link>

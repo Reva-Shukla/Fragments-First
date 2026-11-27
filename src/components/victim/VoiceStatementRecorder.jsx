@@ -521,7 +521,7 @@ export default function VoiceStatementRecorder({
                 Voice recording is not supported in this browser.
               </p>
               <p className="text-xs text-[#5E7A91] leading-relaxed">
-                Your current browser does not provide microphone recording via MediaRecorder. You can safely type your account instead.
+                Your current browser does not provide microphone recording via MediaRecorder. You can type your narrative instead.
               </p>
               <button
                 type="button"
@@ -856,7 +856,7 @@ export default function VoiceStatementRecorder({
                       disabled={!transcript.trim() || savingDraft || submitting || disabled}
                     >
                       {savingDraft ? <Spinner /> : <Save className="w-4 h-4 text-[#8FAFC4]" />}
-                      <span>Save Draft Privately</span>
+                      <span>Save Draft</span>
                     </button>
 
                     <button
@@ -882,7 +882,7 @@ export default function VoiceStatementRecorder({
         <p className="text-xs text-[#5E7A91] flex items-center gap-1.5 m-0">
           <CheckCircle2 className="w-3.5 h-3.5 text-[#C5A77B] shrink-0" />
           <span>
-            Note: Automatic transcription is currently <strong>not configured</strong> on this server. You can still record and play back your voice privately, then type your account when ready.
+            Note: Automatic transcription is currently <strong>not configured</strong> on this server. You can still record and play back your voice, then type your narrative when ready.
           </span>
         </p>
       )}
