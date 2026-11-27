@@ -534,3 +534,36 @@ Common status codes:
 - `404 Not Found`: Case, statement, evidence, or report not found.
 - `413 Payload Too Large`: Uploaded file exceeds configured limit (default: 10MB).
 - `500 Internal Server Error`: Server exception.
+
+---
+
+## 5. Active Medical Frontend Integration Status
+
+This section is the current source of truth for the active React application in
+`src/`. The endpoint catalog above includes reusable legacy capabilities and
+examples; those examples are not medical product functionality.
+
+| Area and active UI | Existing API contract | Remaining dependency and acceptance criteria |
+|---|---|---|
+| Patient and professional sign-in (`VictimLogin`, `VictimRegister`, `Login`, `AuthContext`) | `/api/auth/register`, `/api/auth/login`, `/api/auth/me`, `/api/auth/demo-session`, `/api/auth/demo-status` | Demo sessions are for local fictional data only. Production needs a supported account-provisioning and role-assignment policy. Acceptance: unauthorized roles cannot enter protected routes or retrieve records through APIs. |
+| Patient narratives and reconstruction (`MyStatement`, `MySubmissions`, `ReconstructionComparison`) | `POST/PUT /api/statements`; `GET /api/statements/case/{case_id}` and `/api/statements/{id}`; `POST /api/reconstruction/submit`; `GET /api/reconstruction/statement/{statement_id}`; `POST /api/reconstruction/{id}/approve` and `/correct` | Structured symptoms/history/medications/treatments/allergies, event chronology, source-linked excerpts, and clarification questions are not returned today. Add these as source-grounded fields with source statement/version references, preserved patient wording, and explicit approximate/relative/unknown time precision. Acceptance: never infer missing facts or exact dates; preserve the original; record approval per reconstruction and keep it separate from clinical verification and sharing consent. |
+| Sharing consent (`ConsentReceipts`, patient submission flow, professional record filtering) | `GET/PUT /api/cases/{case_id}/consent`; professional reads use case assignment and consent-scoped statement/reconstruction endpoints | The API supports `all_submitted` and `approved_only` scopes; the frontend cannot guarantee review-before-sharing when `all_submitted` is active. If review-before-sharing is required, enforce it server-side. Acceptance: drafts stay unavailable to assigned professionals, consent revocation/scope changes take effect on every read, and only assigned professionals with active consent see eligible submitted content. |
+| Voice transcription (`MyStatement`) | `GET /api/transcription/status`; `POST /api/transcription/transcribe` | Production availability depends on a configured provider and explicit recording/transcription consent. Acceptance: the status endpoint reports real availability; disabled or failed transcription remains an error/unavailable state and does not imply a transcript was saved. |
+| Patient dashboard and records (`VictimDashboard`, `MySubmissions`, `RedactionStudio`) | `GET /api/cases`; `GET /api/statements/case/{case_id}`; `GET /api/evidence/case/{case_id}`; consent endpoints above | Current seeded demo records include non-medical legacy scenarios. Replace them with clearly synthetic medical-history fixtures before presenting the demo as representative of patient care. Acceptance: displayed counts, dates, consent, and record status come from API data; absent fields remain unavailable; no real patient data is used in demo fixtures. Redaction remains a local prototype, not secure document redaction. |
+| Professional workspace (`Dashboard`, `CaseManagement`, `StatementReview`, `EvidenceExplorer`, `ClaimVerification`, `TimelineAnalysis`) | `/api/cases`, `/api/cases/dashboard/stats`, `/api/statements/case/{case_id}`, `/api/reconstruction/statement/{statement_id}`, `/api/evidence/case/{case_id}`, `/api/claims/*`, `/api/verification/*`, `/api/contradictions/*`, `/api/timeline/case/{case_id}` | These views use returned records and disclose unavailable metadata. Keep backend authorization and consent filtering authoritative. Acceptance: no private drafts, fabricated metrics, confidence, verification, or source attribution; discrepancies are presented as clarification needs, not credibility or diagnostic judgments. |
+| Reports and audit (`InvestigationReports`, `AuditLogs`) | Reports API: `POST /api/reports/generate`, `GET /api/reports/case/{case_id}`, `GET /api/reports/{id}`, `GET /api/reports/{id}/download`; audit: `GET /api/audit-logs` | The report page currently offers browser print/export rather than a medical report service. Any future server report must be designed for patient-reported documentation, preserve provenance/consent scope, and avoid unsupported forensic or clinical claims. Audit responses do not provide cryptographic integrity evidence; the UI correctly reports it as unavailable. |
+| AI Transparency & Evaluation (`AiTransparency`) | No evaluation-results API or reproducible medical evaluation artifact is currently used. | Publish versioned synthetic examples/reference annotations, scoring protocol, baseline/model/prompt versions, held-out outcomes, and failures before displaying metrics. Acceptance: results are reproducible, use synthetic data only, and state that technical performance does not establish clinical effectiveness or diagnostic accuracy. |
+
+### API routing and 404 investigation
+
+The active client in `src/api/client.js` defaults to `/api`; Vite proxies that
+prefix to `127.0.0.1:8000`, and the FastAPI application uses the same prefix.
+The isolated local QA instance served the active endpoints successfully.
+Earlier QA reproduced 404s for the stale paths `/api/v1/auth/demo-status` and
+`/api/timeline/events`; the active paths are `/api/auth/demo-status` and
+`POST /api/timeline/event`. The `/api/v1` helper in `src/services/api.js` is
+unused by the active app. No historical request log was available to attribute
+a specific prior 404; an unknown record/file ID can also correctly return 404.
+
+`NEXT_STEPS.md` is an index to this integration matrix. Do not use the legacy
+forensic roadmap examples above as medical implementation claims.

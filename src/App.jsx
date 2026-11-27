@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CaseProvider } from './context/CaseContext';
@@ -7,31 +7,47 @@ import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { ToastProvider } from './components/victim/Toast';
 
-// Authority Page Imports (Navy + Beige Theme from commit 17331b2)
-import { Login } from './pages/Login';
-import { Dashboard } from './pages/Dashboard';
-import { CaseManagement } from './pages/CaseManagement';
-import { StatementReview } from './pages/StatementReview';
-import { EvidenceExplorer } from './pages/EvidenceExplorer';
-import { ClaimVerification } from './pages/ClaimVerification';
-import { TimelineAnalysis } from './pages/TimelineAnalysis';
-import { ServiceCorrelation } from './pages/ServiceCorrelation';
-import { RootCauseAnalysis } from './pages/RootCauseAnalysis';
-import { InvestigationReports } from './pages/InvestigationReports';
-import { AuditLogs } from './pages/AuditLogs';
+const Login = lazy(() => import('./pages/Login').then((module) => ({ default: module.Login })));
+const Dashboard = lazy(() => import('./pages/Dashboard').then((module) => ({ default: module.Dashboard })));
+const CaseManagement = lazy(() => import('./pages/CaseManagement').then((module) => ({ default: module.CaseManagement })));
+const StatementReview = lazy(() => import('./pages/StatementReview').then((module) => ({ default: module.StatementReview })));
+const EvidenceExplorer = lazy(() => import('./pages/EvidenceExplorer').then((module) => ({ default: module.EvidenceExplorer })));
+const ClaimVerification = lazy(() => import('./pages/ClaimVerification').then((module) => ({ default: module.ClaimVerification })));
+const TimelineAnalysis = lazy(() => import('./pages/TimelineAnalysis').then((module) => ({ default: module.TimelineAnalysis })));
+const ServiceCorrelation = lazy(() => import('./pages/ServiceCorrelation').then((module) => ({ default: module.ServiceCorrelation })));
+const RootCauseAnalysis = lazy(() => import('./pages/RootCauseAnalysis').then((module) => ({ default: module.RootCauseAnalysis })));
+const InvestigationReports = lazy(() => import('./pages/InvestigationReports').then((module) => ({ default: module.InvestigationReports })));
+const AuditLogs = lazy(() => import('./pages/AuditLogs').then((module) => ({ default: module.AuditLogs })));
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const AiTransparency = lazy(() => import('./pages/AiTransparency'));
+const VictimRegister = lazy(() => import('./pages/victim/VictimRegister'));
+const VictimLogin = lazy(() => import('./pages/victim/VictimLogin'));
+const VictimDashboard = lazy(() => import('./pages/victim/VictimDashboard'));
+const MyStatement = lazy(() => import('./pages/victim/MyStatement'));
+const MySubmissions = lazy(() => import('./pages/victim/MySubmissions'));
+const RedactionStudio = lazy(() => import('./pages/victim/RedactionStudio'));
+const ConsentReceipts = lazy(() => import('./pages/victim/ConsentReceipts'));
+const PrivacyIdentity = lazy(() => import('./pages/victim/PrivacyIdentity'));
+const HelpGuidance = lazy(() => import('./pages/victim/HelpGuidance'));
 
-// Victim Portal Page Imports (Scoped styling)
-import LandingPage from './pages/LandingPage';
-import AiTransparency from './pages/AiTransparency';
-import VictimRegister from './pages/victim/VictimRegister';
-import VictimLogin from './pages/victim/VictimLogin';
-import VictimDashboard from './pages/victim/VictimDashboard';
-import MyStatement from './pages/victim/MyStatement';
-import MySubmissions from './pages/victim/MySubmissions';
-import RedactionStudio from './pages/victim/RedactionStudio';
-import ConsentReceipts from './pages/victim/ConsentReceipts';
-import PrivacyIdentity from './pages/victim/PrivacyIdentity';
-import HelpGuidance from './pages/victim/HelpGuidance';
+function PageRoute({ component: Page }) {
+  return (
+    <Suspense
+      fallback={
+        <div
+          className="flex min-h-[40vh] items-center justify-center gap-3 text-xs text-[#5E7A91]"
+          role="status"
+          aria-live="polite"
+        >
+          <span className="h-5 w-5 rounded-full border-2 border-[#C5A77B]/40 border-t-[#294D6B] motion-reduce:animate-none animate-spin" aria-hidden="true" />
+          Loading page...
+        </div>
+      }
+    >
+      <Page />
+    </Suspense>
+  );
+}
 
 /**
  * Scoped Layout Wrapper for Public Landing & Victim Portal Pages.
@@ -60,13 +76,13 @@ export default function App() {
                   ──────────────────────────────────────────────────────────── */}
               <Route element={<VictimSpaceLayout />}>
                 {/* Landing Page */}
-                <Route path="/" element={<LandingPage />} />
+                <Route path="/" element={<PageRoute component={LandingPage} />} />
 
                 {/* Patient / Victim Authentication */}
-                <Route path="/victim/register" element={<VictimRegister />} />
-                <Route path="/victim/login" element={<VictimLogin />} />
-                <Route path="/patient/register" element={<VictimRegister />} />
-                <Route path="/patient/login" element={<VictimLogin />} />
+                <Route path="/victim/register" element={<PageRoute component={VictimRegister} />} />
+                <Route path="/victim/login" element={<PageRoute component={VictimLogin} />} />
+                <Route path="/patient/register" element={<PageRoute component={VictimRegister} />} />
+                <Route path="/patient/login" element={<PageRoute component={VictimLogin} />} />
 
                 {/* Protected Victim Routes (Role: victim only) */}
                 <Route
@@ -78,13 +94,13 @@ export default function App() {
                   }
                 >
                   <Route index element={<Navigate to="/victim/dashboard" replace />} />
-                  <Route path="dashboard" element={<VictimDashboard />} />
-                  <Route path="statement" element={<MyStatement />} />
-                  <Route path="submissions" element={<MySubmissions />} />
-                  <Route path="redaction" element={<RedactionStudio />} />
-                  <Route path="receipts" element={<ConsentReceipts />} />
-                  <Route path="privacy" element={<PrivacyIdentity />} />
-                  <Route path="help" element={<HelpGuidance />} />
+                  <Route path="dashboard" element={<PageRoute component={VictimDashboard} />} />
+                  <Route path="statement" element={<PageRoute component={MyStatement} />} />
+                  <Route path="submissions" element={<PageRoute component={MySubmissions} />} />
+                  <Route path="redaction" element={<PageRoute component={RedactionStudio} />} />
+                  <Route path="receipts" element={<PageRoute component={ConsentReceipts} />} />
+                  <Route path="privacy" element={<PageRoute component={PrivacyIdentity} />} />
+                  <Route path="help" element={<PageRoute component={HelpGuidance} />} />
                 </Route>
 
                 {/* Protected Patient Route Aliases (Role: victim only) */}
@@ -97,25 +113,25 @@ export default function App() {
                   }
                 >
                   <Route index element={<Navigate to="/patient/dashboard" replace />} />
-                  <Route path="dashboard" element={<VictimDashboard />} />
-                  <Route path="statement" element={<MyStatement />} />
-                  <Route path="submissions" element={<MySubmissions />} />
-                  <Route path="redaction" element={<RedactionStudio />} />
-                  <Route path="receipts" element={<ConsentReceipts />} />
-                  <Route path="privacy" element={<PrivacyIdentity />} />
-                  <Route path="help" element={<HelpGuidance />} />
+                  <Route path="dashboard" element={<PageRoute component={VictimDashboard} />} />
+                  <Route path="statement" element={<PageRoute component={MyStatement} />} />
+                  <Route path="submissions" element={<PageRoute component={MySubmissions} />} />
+                  <Route path="redaction" element={<PageRoute component={RedactionStudio} />} />
+                  <Route path="receipts" element={<PageRoute component={ConsentReceipts} />} />
+                  <Route path="privacy" element={<PageRoute component={PrivacyIdentity} />} />
+                  <Route path="help" element={<PageRoute component={HelpGuidance} />} />
                 </Route>
               </Route>
 
               {/* Public AI transparency and evaluation status */}
-              <Route path="/ai-transparency" element={<AiTransparency />} />
+              <Route path="/ai-transparency" element={<PageRoute component={AiTransparency} />} />
 
               {/* ────────────────────────────────────────────────────────────
                   PROFESSIONAL / AUTHORITY PORTAL SPACE (Preserved Navy + Beige)
                   ──────────────────────────────────────────────────────────── */}
               {/* Professional / Authority Authentication */}
-              <Route path="/authority/login" element={<Login />} />
-              <Route path="/professional/login" element={<Login />} />
+              <Route path="/authority/login" element={<PageRoute component={Login} />} />
+              <Route path="/professional/login" element={<PageRoute component={Login} />} />
               <Route path="/login" element={<Navigate to="/authority/login" replace />} />
 
               {/* Protected Authority Platform Shell (Roles: investigator, admin) */}
@@ -128,16 +144,16 @@ export default function App() {
                 }
               >
                 <Route index element={<Navigate to="/authority/dashboard" replace />} />
-                <Route path="dashboard" element={<Dashboard />} />
-                <Route path="cases" element={<CaseManagement />} />
-                <Route path="statement-review" element={<StatementReview />} />
-                <Route path="evidence" element={<EvidenceExplorer />} />
-                <Route path="claim-verification" element={<ClaimVerification />} />
-                <Route path="timeline" element={<TimelineAnalysis />} />
-                <Route path="correlation" element={<ServiceCorrelation />} />
-                <Route path="root-cause" element={<RootCauseAnalysis />} />
-                <Route path="reports" element={<InvestigationReports />} />
-                <Route path="audit-logs" element={<AuditLogs />} />
+                <Route path="dashboard" element={<PageRoute component={Dashboard} />} />
+                <Route path="cases" element={<PageRoute component={CaseManagement} />} />
+                <Route path="statement-review" element={<PageRoute component={StatementReview} />} />
+                <Route path="evidence" element={<PageRoute component={EvidenceExplorer} />} />
+                <Route path="claim-verification" element={<PageRoute component={ClaimVerification} />} />
+                <Route path="timeline" element={<PageRoute component={TimelineAnalysis} />} />
+                <Route path="correlation" element={<PageRoute component={ServiceCorrelation} />} />
+                <Route path="root-cause" element={<PageRoute component={RootCauseAnalysis} />} />
+                <Route path="reports" element={<PageRoute component={InvestigationReports} />} />
+                <Route path="audit-logs" element={<PageRoute component={AuditLogs} />} />
               </Route>
 
               {/* Protected Professional Platform Shell Aliases (Roles: investigator, admin) */}
@@ -150,16 +166,16 @@ export default function App() {
                 }
               >
                 <Route index element={<Navigate to="/professional/dashboard" replace />} />
-                <Route path="dashboard" element={<Dashboard />} />
-                <Route path="cases" element={<CaseManagement />} />
-                <Route path="statement-review" element={<StatementReview />} />
-                <Route path="evidence" element={<EvidenceExplorer />} />
-                <Route path="claim-verification" element={<ClaimVerification />} />
-                <Route path="timeline" element={<TimelineAnalysis />} />
-                <Route path="correlation" element={<ServiceCorrelation />} />
-                <Route path="root-cause" element={<RootCauseAnalysis />} />
-                <Route path="reports" element={<InvestigationReports />} />
-                <Route path="audit-logs" element={<AuditLogs />} />
+                <Route path="dashboard" element={<PageRoute component={Dashboard} />} />
+                <Route path="cases" element={<PageRoute component={CaseManagement} />} />
+                <Route path="statement-review" element={<PageRoute component={StatementReview} />} />
+                <Route path="evidence" element={<PageRoute component={EvidenceExplorer} />} />
+                <Route path="claim-verification" element={<PageRoute component={ClaimVerification} />} />
+                <Route path="timeline" element={<PageRoute component={TimelineAnalysis} />} />
+                <Route path="correlation" element={<PageRoute component={ServiceCorrelation} />} />
+                <Route path="root-cause" element={<PageRoute component={RootCauseAnalysis} />} />
+                <Route path="reports" element={<PageRoute component={InvestigationReports} />} />
+                <Route path="audit-logs" element={<PageRoute component={AuditLogs} />} />
               </Route>
 
               {/* ────────────────────────────────────────────────────────────

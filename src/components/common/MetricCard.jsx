@@ -1,6 +1,6 @@
 import React from 'react';
 
-export const MetricCard = ({ title, value, change, trend = 'neutral', icon: Icon, description, subtitle }) => {
+export const MetricCard = ({ title, value, change, icon: Icon, description, subtitle }) => {
   return (
     <div className="group relative overflow-hidden rounded-2xl sm:rounded-3xl p-5 sm:p-6 transition-all duration-300
       bg-gradient-to-br from-[#172D46] via-[#1B3654] to-[#122438]

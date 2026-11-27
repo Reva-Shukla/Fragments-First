@@ -263,7 +263,7 @@ export default function AiTransparency() {
                 <li>Technical evaluation does not establish clinical effectiveness or diagnostic accuracy.</li>
                 <li>Synthetic examples cannot represent the full range of real patient experiences.</li>
                 <li>No proposed medical benchmark results are available yet.</li>
-                <li>A legacy 10-scenario medico-legal suite is not used as medical evaluation evidence.</li>
+                <li>A legacy 10-scenario demo evaluation is not evidence of medical performance.</li>
               </ul>
             </div>
             <div className="rounded-2xl border border-[#D8D2C6] bg-[#FCFBF9] p-5 sm:p-6">
