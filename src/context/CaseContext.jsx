@@ -44,9 +44,12 @@ const EMPTY_CASE = {
     victimApprovalMetadata: {
       isApproved: false,
       approvedTimestamp: null,
+      approvedReconstructionId: null,
+      hasApprovedVersion: false,
     },
+    latestReconstruction: null,
+    reconstructionHistory: [],
     versionHistory: [],
-    phraseAnalysis: [],
   },
   claims: [],
   evidence: [],
@@ -103,9 +106,12 @@ function normalizeCase(c) {
       victimApprovalMetadata: {
         isApproved: false,
         approvedTimestamp: null,
+        approvedReconstructionId: null,
+        hasApprovedVersion: false,
       },
+      latestReconstruction: null,
+      reconstructionHistory: [],
       versionHistory: [],
-      phraseAnalysis: [],
     },
     claims: c.claims || [],
     evidence: c.evidence || [],
@@ -131,6 +137,8 @@ export const CaseProvider = ({ children }) => {
   const [dashboardStats, setDashboardStats] = useState(null);
   const [dashboardStatsError, setDashboardStatsError] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [caseDetailsLoading, setCaseDetailsLoading] = useState(false);
+  const detailLoadRequestRef = useRef(0);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -154,7 +162,10 @@ export const CaseProvider = ({ children }) => {
         dataErrors.statements = getApiErrorMessage(error);
         return { data: [] };
       });
-      const stmtsList = (stmtsResp.data || []).filter(
+      if (!Array.isArray(stmtsResp.data)) {
+        dataErrors.statements = 'The narrative response was not in the expected format.';
+      }
+      const stmtsList = (Array.isArray(stmtsResp.data) ? stmtsResp.data : []).filter(
         (statement) => !statement.is_draft && statement.status !== 'draft'
       );
 
@@ -166,64 +177,50 @@ export const CaseProvider = ({ children }) => {
             dataErrors.reconstructions = getApiErrorMessage(error);
             return { data: [] };
           });
-        const reconsList = reconsResp.data || [];
-        const latestRecon = reconsList[0] || null;
-
-        const phraseAnalysis = [];
-        if (latestRecon) {
-          (latestRecon.unclear_portions || []).forEach((u, i) => {
-            const textVal = typeof u === 'string' ? u : JSON.stringify(u);
-            phraseAnalysis.push({
-              id: `unc-${i}`,
-              type: 'unclear',
-              status: 'UNCLEAR PORTION',
-              original: textVal,
-              explanation: 'Flagged as unclear portion in patient narrative.',
-            });
-          });
-          (latestRecon.missing_information || []).forEach((m, i) => {
-            const textVal = typeof m === 'string' ? m : JSON.stringify(m);
-            phraseAnalysis.push({
-              id: `mis-${i}`,
-              type: 'missing',
-              status: 'MISSING INFORMATION',
-              original: textVal,
-              explanation: 'Preserved information gap without automated assumptions.',
-            });
-          });
-          (latestRecon.preserved_uncertainties || []).forEach((p, i) => {
-            const textVal = typeof p === 'string' ? p : JSON.stringify(p);
-            phraseAnalysis.push({
-              id: `uncert-${i}`,
-              type: 'unclear',
-              status: 'PRESERVED UNCERTAINTY',
-              original: textVal,
-              explanation: 'Preserved subjective uncertainty in recall.',
-            });
-          });
+        if (!Array.isArray(reconsResp.data)) {
+          dataErrors.reconstructions = 'The reconstruction response was not in the expected format.';
         }
-
-        const isApproved = Boolean(latestRecon?.is_approved || latestStmt.status === 'approved');
+        const reconsList = Array.isArray(reconsResp.data) ? reconsResp.data : [];
+        const latestRecon = reconsList[0] || null;
+        const approvedRecon = reconsList.find((reconstruction) => reconstruction.is_approved === true) || null;
 
         updated.statements = {
           raw: latestStmt.original_text || '',
           rawCreatedAt: latestStmt.created_at || baseCase.created_at,
           aiReconstructed: latestRecon?.reconstructed_statement || '',
           aiSource: latestRecon?.ai_source || null,
-          victimApproved: isApproved
-            ? latestRecon?.reconstructed_statement || latestStmt.original_text
-            : '',
+          victimApproved: approvedRecon?.reconstructed_statement || '',
           victimApprovalMetadata: {
-            isApproved,
-            approvedTimestamp: latestRecon?.approved_at || null,
+            isApproved: latestRecon?.is_approved === true,
+            approvedTimestamp: approvedRecon?.approved_at || null,
+            approvedReconstructionId: approvedRecon?.id || null,
+            hasApprovedVersion: Boolean(approvedRecon),
           },
+          latestReconstruction: latestRecon,
+          reconstructionHistory: reconsList,
           versionHistory: stmtsList.map((s) => ({
             version: `v${s.version}.0`,
             author: s.is_draft ? 'Patient Draft' : 'Patient Submitted Narrative',
             date: s.created_at ? new Date(s.created_at).toLocaleString() : 'Not provided',
             notes: s.is_draft ? 'Draft record in progress' : 'Patient-submitted official narrative',
           })),
-          phraseAnalysis,
+        };
+      } else if (!dataErrors.statements) {
+        updated.statements = {
+          raw: '',
+          rawCreatedAt: null,
+          aiReconstructed: '',
+          aiSource: null,
+          victimApproved: '',
+          victimApprovalMetadata: {
+            isApproved: false,
+            approvedTimestamp: null,
+            approvedReconstructionId: null,
+            hasApprovedVersion: false,
+          },
+          latestReconstruction: null,
+          reconstructionHistory: [],
+          versionHistory: [],
         };
       }
 
@@ -440,6 +437,22 @@ export const CaseProvider = ({ children }) => {
     return updated;
   }, []);
 
+  const loadCaseDetails = useCallback(async (targetCase) => {
+    const requestId = detailLoadRequestRef.current + 1;
+    detailLoadRequestRef.current = requestId;
+    setCaseDetailsLoading(true);
+    try {
+      const enriched = await enrichCaseData(targetCase);
+      if (requestId === detailLoadRequestRef.current) {
+        setCases((prev) => prev.map((c) => (c.id === enriched.id ? enriched : c)));
+      }
+    } finally {
+      if (requestId === detailLoadRequestRef.current) {
+        setCaseDetailsLoading(false);
+      }
+    }
+  }, [enrichCaseData]);
+
   // Fetch all assigned cases for professional
   const fetchCases = useCallback(async () => {
     if (!currentUser) return;
@@ -461,9 +474,10 @@ export const CaseProvider = ({ children }) => {
 
         // Enrich the selected case
         const targetBase = normalizedList.find((c) => c.id === targetId) || normalizedList[0];
-        enrichCaseData(targetBase).then((enriched) => {
-          setCases((prev) => prev.map((c) => (c.id === enriched.id ? enriched : c)));
-        });
+        void loadCaseDetails(targetBase);
+      } else {
+        detailLoadRequestRef.current += 1;
+        setCaseDetailsLoading(false);
       }
     } catch (err) {
       console.error('Failed to load cases from backend:', err);
@@ -471,7 +485,7 @@ export const CaseProvider = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  }, [currentUser, enrichCaseData]);
+  }, [currentUser, loadCaseDetails]);
 
   // Fetch real audit logs (professionals/admins only)
   const fetchAuditLogs = useCallback(async () => {
@@ -526,6 +540,8 @@ export const CaseProvider = ({ children }) => {
       setAuditLogsError(null);
       setDashboardStats(null);
       setDashboardStatsError(null);
+      detailLoadRequestRef.current += 1;
+      setCaseDetailsLoading(false);
     }
   }, [currentUser, fetchCases, fetchAuditLogs, fetchDashboardStats]);
 
@@ -535,11 +551,10 @@ export const CaseProvider = ({ children }) => {
       setCurrentCaseId(caseId);
       const target = cases.find((c) => c.id === caseId);
       if (target) {
-        const enriched = await enrichCaseData(target);
-        setCases((prev) => prev.map((c) => (c.id === caseId ? enriched : c)));
+        await loadCaseDetails(target);
       }
     },
-    [cases, enrichCaseData]
+    [cases, loadCaseDetails]
   );
 
   const updateClaimStatus = useCallback(async (claimId, newStatus, newExplanation) => {
@@ -611,6 +626,7 @@ export const CaseProvider = ({ children }) => {
         dashboardStats,
         dashboardStatsError,
         loading,
+        caseDetailsLoading,
         error,
         refreshAll,
         fetchCases,

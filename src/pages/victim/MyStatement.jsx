@@ -6,6 +6,7 @@ import { casesApi, statementsApi, reconstructionApi } from '../../api/client';
 import Spinner from '../../components/victim/Spinner';
 import VoiceStatementRecorder from '../../components/victim/VoiceStatementRecorder';
 import GuidedHistoryIntake from '../../components/victim/GuidedHistoryIntake';
+import ReconstructionComparison from '../../components/reconstruction/ReconstructionComparison';
 import { 
   Save, 
   Send, 
@@ -65,6 +66,8 @@ export default function MyStatement() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(null);
   const [reconstruction, setReconstruction] = useState(null);
+  const [reconstructionError, setReconstructionError] = useState('');
+  const [correctionError, setCorrectionError] = useState('');
   const [rerunning, setRerunning] = useState(false);
   const [approving, setApproving] = useState(false);
   const [correctionText, setCorrectionText] = useState('');
@@ -221,12 +224,18 @@ export default function MyStatement() {
   const handleRequestReconstruction = async () => {
     if (!submitted) return;
     setRerunning(true);
+    setReconstructionError('');
     try {
       const { data } = await reconstructionApi.submit(submitted.id);
+      if (!data?.id || typeof data.reconstructed_statement !== 'string' || typeof data.is_approved !== 'boolean') {
+        throw new Error('The server did not return a reconstruction in the expected format.');
+      }
       setReconstruction(data);
       toast('AI reconstruction generated. Please review it below.', 'info');
     } catch (err) {
-      toast(err.response?.data?.detail || 'Reconstruction failed.', 'error');
+      const message = err.response?.data?.detail || err.message || 'Reconstruction failed.';
+      setReconstructionError(message);
+      toast(message, 'error');
     } finally {
       setRerunning(false);
     }
@@ -240,6 +249,9 @@ export default function MyStatement() {
         is_approved: isApproved,
         feedback: isApproved ? 'Approved by victim.' : 'Rejected by victim.',
       });
+      if (!data?.id || data.id !== reconstruction.id || data.is_approved !== isApproved) {
+        throw new Error('The server did not confirm the requested patient review action.');
+      }
       setReconstruction(data);
       toast(
         isApproved
@@ -257,13 +269,19 @@ export default function MyStatement() {
   const handleRequestCorrection = async () => {
     if (!reconstruction || !correctionText.trim()) { toast('Please describe the correction needed.', 'info'); return; }
     setRerunning(true);
+    setCorrectionError('');
     try {
       const { data } = await reconstructionApi.correct(reconstruction.id, correctionText.trim());
+      if (!data?.id || typeof data.reconstructed_statement !== 'string' || typeof data.is_approved !== 'boolean') {
+        throw new Error('The server did not return a revised reconstruction in the expected format.');
+      }
       setReconstruction(data);
       setCorrectionText('');
       toast('A revised reconstruction has been generated. Please review it above.', 'info');
     } catch (err) {
-      toast(err.response?.data?.detail || 'Correction request failed.', 'error');
+      const message = err.response?.data?.detail || err.message || 'Correction request failed.';
+      setCorrectionError(message);
+      toast(message, 'error');
     } finally {
       setRerunning(false);
     }
@@ -274,6 +292,8 @@ export default function MyStatement() {
     setActiveDraftId(null);
     setSubmitted(null);
     setReconstruction(null);
+    setReconstructionError('');
+    setCorrectionError('');
     setCorrectionText('');
     setGuidedSession((current) => current + 1);
     setAppendedGuidedDetails('');
@@ -620,54 +640,31 @@ export default function MyStatement() {
               </div>
             )}
 
+            {reconstructionError && !reconstruction && (
+              <div role="alert" className="notice notice-rose mb-4 flex flex-wrap items-center justify-between gap-3">
+                <span>{reconstructionError}</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={handleRequestReconstruction}
+                  disabled={rerunning}
+                >
+                  {rerunning ? 'Retrying…' : 'Retry reconstruction'}
+                </button>
+              </div>
+            )}
+
             {reconstruction && (
               <div>
-                <div className="recon-panel bg-[#FCFBF9] border border-[#D8D2C6]">
-                  <div className="flex justify-between items-center gap-2 flex-wrap mb-3">
-                    <span className="text-xs font-mono font-semibold uppercase tracking-wider text-[#294D6B]">
-                      AI Reconstruction — {reconstruction.is_approved ? 'Approved' : 'Awaiting Your Review'}
-                    </span>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {reconstruction.ai_source === 'live' ? (
-                        <span className="badge badge-blue">Live provider</span>
-                      ) : reconstruction.ai_source === 'demo' ? (
-                        <span className="badge badge-amber">Synthetic demo</span>
-                      ) : (
-                        <span className="badge badge-muted">Source not provided</span>
-                      )}
-                      {reconstruction.is_approved === true && <span className="badge badge-green">Approved by You</span>}
-                      {reconstruction.is_approved === false && reconstruction.victim_feedback && (
-                        <span className="badge badge-rose">
-                          {reconstruction.victim_feedback === 'Rejected by victim.' ? 'Rejected' : 'Revision Generated'}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <p className="recon-text text-sm leading-relaxed">{reconstruction.reconstructed_statement}</p>
-                </div>
-
-                {/* Preserved Uncertainties */}
-                {reconstruction.preserved_uncertainties?.length > 0 && (
-                  <div className="notice notice-muted mt-3">
-                    <strong className="text-xs text-[#172D46] uppercase font-mono tracking-wider">Preserved Uncertainties &amp; Hesitations:</strong>
-                    <ul className="text-xs text-[#5E7A91] mt-1.5 pl-4 list-disc space-y-0.5">
-                      {reconstruction.preserved_uncertainties.map((u, i) => <li key={i}>{u}</li>)}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Unclear Portions */}
-                {reconstruction.unclear_portions?.length > 0 && (
-                  <div className="notice notice-cerulean mt-2">
-                    <strong className="text-xs uppercase font-mono tracking-wider">Unclear Portions (Marked for Your Clarification):</strong>
-                    <ul className="text-xs mt-1.5 pl-4 list-disc space-y-0.5">
-                      {reconstruction.unclear_portions.map((u, i) => <li key={i}>{u}</li>)}
-                    </ul>
-                  </div>
-                )}
+                <ReconstructionComparison
+                  originalText={submitted.original_text}
+                  originalCreatedAt={submitted.created_at}
+                  reconstruction={reconstruction}
+                  loading={rerunning}
+                />
 
                 {/* Approval Buttons */}
-                {reconstruction.is_approved ? (
+                {reconstruction.is_approved === true ? (
                   <div className="notice notice-cerulean mt-3">
                     <CheckCircle2 className="w-4 h-4 text-[#1E6B52] inline-block mr-1.5" />
                     <span>You approved this reconstruction. This records your review only; it is not clinical verification.</span>
@@ -676,6 +673,10 @@ export default function MyStatement() {
                   <div className="notice notice-rose mt-3">
                     <AlertCircle className="w-4 h-4 text-[#9B2C2C] inline-block mr-1.5" />
                     <span>You rejected this reconstruction. You can request a revised version below.</span>
+                  </div>
+                ) : reconstruction.is_approved !== false ? (
+                  <div role="alert" className="notice notice-rose mt-3">
+                    Approval status was not returned in a supported format. Review actions are unavailable.
                   </div>
                 ) : (
                   <div className="flex items-center gap-3 mt-4 flex-wrap">
@@ -702,7 +703,7 @@ export default function MyStatement() {
                   </div>
                 )}
 
-                {reconstruction.is_approved && (
+                {reconstruction.is_approved === true && (
                   <div className="notice notice-muted mt-3">
                     {selectedConsentState === 'active' ? (
                       <span>
@@ -722,6 +723,12 @@ export default function MyStatement() {
 
                 {/* Request Correction */}
                 <div className="mt-5 pt-4 border-t border-[#D8D2C6]/60">
+                  {correctionError && (
+                    <div role="alert" className="notice notice-rose mb-3 flex flex-wrap items-center justify-between gap-3">
+                      <span>{correctionError}</span>
+                      <span className="text-xs">Your correction text is retained so you can retry.</span>
+                    </div>
+                  )}
                   <div className="form-group mb-2">
                     <label htmlFor="correction-text" className="form-label">Request an AI Revision or Correction</label>
                     <textarea
@@ -741,7 +748,7 @@ export default function MyStatement() {
                     disabled={rerunning}
                   >
                     {rerunning ? <Spinner /> : <RotateCcw className="w-3.5 h-3.5" />}
-                    <span>Request Revised Reconstruction</span>
+                    <span>{correctionError ? 'Retry Revised Reconstruction' : 'Request Revised Reconstruction'}</span>
                   </button>
                 </div>
               </div>

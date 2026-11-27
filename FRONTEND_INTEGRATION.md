@@ -245,19 +245,13 @@ export async function apiFetch(endpoint, options = {}) {
 }
 ```
 - **Response (201 Created)**:
-```json
-{
-  "id": 1,
-  "statement_id": 1,
-  "case_id": 1,
-  "reconstructed_statement": "The victim observed an individual wearing a dark jacket around approximately 9:00 PM...",
-  "unclear_portions": ["heard shout near alleyway"],
-  "missing_information": ["Exact directional orientation inside the alley."],
-  "preserved_uncertainties": ["Time stated tentatively as 'maybe 9pm'."],
-  "requires_victim_review": true,
-  "is_approved": false
-}
-```
+
+`ReconstructionResponse` returns `id`, `statement_id`, `case_id`,
+`reconstructed_statement`, `unclear_portions`, `missing_information`,
+`preserved_uncertainties`, `ai_source`, `requires_victim_review`,
+`is_approved`, `victim_feedback`, `approved_at`, `created_at`, and `updated_at`.
+`ai_source` identifies `live` output or a `demo` fallback. Demo output is synthetic
+and must not be presented as a live model result.
 
 #### 2. Victim Approval / Feedback
 - **Endpoint**: `POST /api/reconstruction/{reconstruction_id}/approve`
@@ -277,6 +271,35 @@ export async function apiFetch(endpoint, options = {}) {
   "correction_notes": "Please specify that the jacket had reflective stripes."
 }
 ```
+
+#### Current frontend limits and backend contract needed for structured history
+
+The current reconstruction response does not return structured symptoms, medical
+history, medications, treatments, allergies, event-timeline entries, source-linked
+excerpts, or clarification questions. The frontend displays only the narrative
+and the three returned note arrays; it does not infer those missing fields from
+the narrative. The separate case timeline endpoint is not attributed to a
+specific reconstruction.
+
+To support structured review, extend the reconstruction response additively with:
+
+- Patient-reported items grouped by symptoms, medical history, medications,
+  treatments, and allergies.
+- For each item and event, provenance identifying the exact source statement
+  version and a source span or excerpt. Define the offset unit if spans are used.
+- Event descriptions with the patient's original temporal wording, its
+  precision (exact, approximate, relative, or unknown), and a normalized date
+  only when reliably resolved. Preserve the original wording.
+- Optional clarification questions with their reason and source reference.
+
+Only return content grounded in the source; absent or uncertain details must
+remain absent or explicitly uncertain. These fields are not currently persisted
+or returned by the backend.
+
+Approval applies to a particular reconstruction and is separate from sharing
+consent. A later reconstruction must not inherit an earlier reconstruction's
+approval. The frontend does not treat approval as consent or clinical
+verification; access control must remain enforced by the backend.
 
 ---
 

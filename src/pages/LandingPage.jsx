@@ -32,8 +32,8 @@ const HOW_IT_WORKS_STEPS = [
   },
   {
     number: '03',
-    title: 'Approve',
-    description: 'Review and choose what to share.',
+    title: 'Review',
+    description: 'Manage sharing consent separately.',
     icon: ShieldCheck,
   },
 ];
@@ -176,7 +176,7 @@ export default function LandingPage() {
               <div>
                 <strong className="text-[#172D46] font-semibold">Privacy &amp; Consent Controls:</strong>
                 <span className="text-xs text-[#243E57] block mt-0.5 leading-relaxed">
-                  Private drafts remain isolated from reviewing professionals, display identities use chosen aliases, and AI reconstructions are shared only after your explicit review and consent.
+                  Private drafts remain isolated from reviewing professionals, and AI reconstruction review is separate from your sharing-consent settings.
                 </span>
               </div>
             </div>
@@ -197,7 +197,7 @@ export default function LandingPage() {
             </div>
             <h2 className="entry-card-title">I am a patient documenting an incident</h2>
             <p className="entry-card-desc">
-              Record fragmented accounts, symptoms, treatment events, or voice notes in a calm environment. Review and approve every AI-organized narrative before anything is shared.
+              Record fragmented accounts, symptoms, care, or voice notes in a calm environment. Review AI-organized narratives and manage sharing consent separately.
             </p>
           </div>
           <div className="entry-card-badges">
@@ -295,7 +295,7 @@ export default function LandingPage() {
           </div>
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[#1E6B52] shrink-0" />
-            <span className="font-medium text-[#172D46]">You approve before finalization</span>
+            <span className="font-medium text-[#172D46]">Patient approval is separate from sharing consent</span>
           </div>
           <div className="flex items-center gap-2">
             <Brain className="w-4 h-4 text-[#C5A77B] shrink-0" />

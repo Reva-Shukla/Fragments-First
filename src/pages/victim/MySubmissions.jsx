@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import VictimLayout from '../../components/victim/VictimLayout';
 import { casesApi, statementsApi, reconstructionApi } from '../../api/client';
 import Spinner from '../../components/victim/Spinner';
+import ReconstructionComparison from '../../components/reconstruction/ReconstructionComparison';
 import { 
   FileText, 
   Brain, 
@@ -115,41 +116,16 @@ function StatementCard({ statement, onContinueDraft }) {
               Go to <strong>My Statement</strong> to generate one.
             </div>
           ) : (
-            recons.map((r) => (
-              <div key={r.id} className="recon-panel bg-[#FCFBF9] border border-[#D8D2C6] mb-3">
-                <div className="flex justify-between items-center mb-2 flex-wrap gap-2">
-                  <span className="text-xs font-mono font-semibold uppercase tracking-wider text-[#294D6B] flex items-center gap-1.5">
-                    <Brain className="w-3.5 h-3.5 text-[#C5A77B]" />
-                    <span>AI Narrative Reconstruction</span>
-                  </span>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {r.ai_source === 'live' ? (
-                      <span className="badge badge-blue">Live provider</span>
-                    ) : r.ai_source === 'demo' ? (
-                      <span className="badge badge-amber">Synthetic demo</span>
-                    ) : (
-                      <span className="badge badge-muted">Source not provided</span>
-                    )}
-                    {r.is_approved === true && <span className="badge badge-green">Approved by you</span>}
-                    {r.is_approved === false && r.victim_feedback && <span className="badge badge-rose">Correction Requested</span>}
-                    {!r.is_approved && !r.victim_feedback && (
-                      <span className="badge badge-muted">Awaiting your review</span>
-                    )}
-                  </div>
-                </div>
-                <p className="recon-text text-sm leading-relaxed">{r.reconstructed_statement}</p>
-                {r.preserved_uncertainties?.length > 0 && (
-                  <div className="mt-3 pt-2 border-t border-[#D8D2C6]/50">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-[#8FAFC4] font-semibold">
-                      Preserved Uncertainties:
-                    </span>
-                    <ul className="text-xs text-[#5E7A91] pl-4 list-disc mt-1 space-y-0.5">
-                      {r.preserved_uncertainties.map((u, i) => <li key={i}>{u}</li>)}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            ))
+            <div className="space-y-4">
+              {recons.map((r) => (
+                <ReconstructionComparison
+                  key={r.id}
+                  originalText={statement.original_text}
+                  originalCreatedAt={statement.created_at}
+                  reconstruction={r}
+                />
+              ))}
+            </div>
           )}
         </div>
       )}
