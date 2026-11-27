@@ -92,12 +92,6 @@ export const Header = ({ onMenuClick }) => {
           )}
         </div>
 
-        {/* Telemetry Clock Sync Status Pill */}
-        <div className="hidden xl:flex items-center gap-2 px-3 py-1 rounded-xl bg-[#F8F6F1] border border-[#D8D2C6] text-[11px] text-[#294D6B] font-mono font-semibold shadow-2xs">
-          <span className="w-2 h-2 rounded-full bg-[#294D6B] animate-pulse" />
-          <span className="tracking-wide">NTP GPS SYNC: ACTIVE (±0.2ms)</span>
-        </div>
-
         {/* Subtle Demo Environment Indicator */}
         {isDemoSession && (
           <div

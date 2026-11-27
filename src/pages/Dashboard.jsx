@@ -6,7 +6,6 @@ import {
   CheckCircle2, 
   Activity, 
   ArrowUpRight, 
-  ChevronRight,
   PieChart as PieIcon,
   BarChart3,
   Edit3,
@@ -25,40 +24,24 @@ import {
   Cell 
 } from 'recharts';
 import { useCase } from '../context/CaseContext';
-import { useAuth } from '../context/AuthContext';
 import { MetricCard } from '../components/common/MetricCard';
 import { Badge } from '../components/common/Badge';
 import { EthicalNoticeBanner } from '../components/common/EthicalNoticeBanner';
 
 export const Dashboard = () => {
   const navigate = useNavigate();
-  const { cases, currentCase, selectCase, auditLogs, dashboardStats } = useCase();
-  const { currentUser } = useAuth();
-
+  const { cases, currentCase, selectCase, auditLogs, auditLogsError, dashboardStats, dashboardStatsError } = useCase();
   const totalAssigned = dashboardStats?.assigned_cases_count ?? cases.length;
   const activeCount = dashboardStats?.active_cases_count ?? cases.filter(c => c.status === 'Active Investigation').length;
   const verificationCount = dashboardStats?.pending_reviews_count ?? cases.filter(c => c.status === 'Verification Phase').length;
-  const completedCount = cases.filter(c => c.status === 'Completed').length;
 
-  // Chart data: Evidence types derived from real database stats or graceful defaults
   const evidenceTypeData = (dashboardStats?.evidence_by_type && dashboardStats.evidence_by_type.length > 0)
     ? dashboardStats.evidence_by_type
-    : [
-        { name: 'Incident Logs', count: 0, color: '#294D6B' },
-        { name: 'Clinical / Dispatch', count: 0, color: '#C5A77B' },
-        { name: 'Patient Accounts', count: 0, color: '#8FAFC4' },
-      ];
+    : [];
 
-  // Chart data: Verification throughput derived from real database stats or graceful defaults
   const verificationThroughput = (dashboardStats?.verification_throughput && dashboardStats.verification_throughput.length > 0)
     ? dashboardStats.verification_throughput
-    : [
-        { day: 'Mon', claimsCorroborated: 0, discrepancies: 0 },
-        { day: 'Tue', claimsCorroborated: 0, discrepancies: 0 },
-        { day: 'Wed', claimsCorroborated: 0, discrepancies: 0 },
-        { day: 'Thu', claimsCorroborated: 0, discrepancies: 0 },
-        { day: 'Fri', claimsCorroborated: 0, discrepancies: 0 },
-      ];
+    : [];
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-10">
@@ -158,6 +141,11 @@ export const Dashboard = () => {
 
       {/* Reassuring Ethical Notice Banner */}
       <EthicalNoticeBanner />
+      {dashboardStatsError && (
+        <div role="alert" className="notice notice-rose">
+          Dashboard statistics are unavailable: {dashboardStatsError}
+        </div>
+      )}
 
       {/* 4 Stat Metric Indicators */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -175,7 +163,7 @@ export const Dashboard = () => {
           change={activeCount > 0 ? `${activeCount} in progress` : "None active"}
           trend="up"
           icon={Activity}
-          subtitle="Record intake & telemetry sync"
+          subtitle="Cases currently marked active"
         />
         <MetricCard
           title="Pending Reviews"
@@ -187,11 +175,10 @@ export const Dashboard = () => {
         />
         <MetricCard
           title="Patient-Approved Records"
-          value={dashboardStats?.approved_reconstructions_count ?? completedCount}
-          change="Patient-concurred"
-          trend="up"
+          value={dashboardStats?.approved_reconstructions_count ?? 'Not provided'}
+          trend="neutral"
           icon={CheckCircle2}
-          subtitle="Officially approved by patient"
+          subtitle="Approval count from dashboard API"
         />
       </div>
 
@@ -230,6 +217,7 @@ export const Dashboard = () => {
             </div>
 
             {/* Chart Canvas */}
+            {verificationThroughput.length > 0 ? (
             <div className="h-72 sm:h-80 min-h-[280px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
@@ -297,6 +285,11 @@ export const Dashboard = () => {
                 </BarChart>
               </ResponsiveContainer>
             </div>
+            ) : (
+              <div className="h-72 sm:h-80 min-h-[280px] flex items-center justify-center text-xs text-[#5E7A91]">
+                Verification throughput data is not provided.
+              </div>
+            )}
           </div>
         </div>
 
@@ -314,17 +307,18 @@ export const Dashboard = () => {
                     Evidence Streams
                   </h2>
                   <p className="font-sans text-xs text-[#5E7A91] mt-0.5">
-                    Multi-agency ingested telemetries
+                    Record types returned by the dashboard API
                   </p>
                 </div>
               </div>
 
               <div className="px-3 py-1 rounded-full bg-[#EAF1F7] border border-[#8FAFC4]/60 text-xs font-bold text-[#294D6B] font-mono shadow-2xs">
-                {dashboardStats?.supporting_records_count ?? evidenceTypeData.reduce((acc, curr) => acc + (curr.count || 0), 0)} Total
+                {dashboardStats?.supporting_records_count ?? 'Not provided'} Total
               </div>
             </div>
 
             {/* Donut Chart with Center Pill */}
+            {evidenceTypeData.length > 0 ? (
             <div className="relative h-52 sm:h-56 w-full flex items-center justify-center my-2">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -363,17 +357,24 @@ export const Dashboard = () => {
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                 <div className="w-16 h-16 rounded-full bg-[#F8F6F1] border-2 border-[#D8D2C6] flex flex-col items-center justify-center shadow-xs">
                   <span className="font-mono text-2xl font-extrabold text-[#294D6B] leading-none">
-                    {dashboardStats?.supporting_records_count ?? evidenceTypeData.reduce((acc, curr) => acc + (curr.count || 0), 0)}
+                    {dashboardStats?.supporting_records_count ?? 'Not provided'}
                   </span>
                   <span className="font-sans text-[9px] uppercase tracking-wider text-[#172D46] mt-0.5 font-bold">Records</span>
                 </div>
               </div>
             </div>
+            ) : (
+              <div className="h-52 sm:h-56 w-full flex items-center justify-center text-xs text-[#5E7A91]">
+                Evidence distribution data is not provided.
+              </div>
+            )}
           </div>
 
           {/* Evidence Types List */}
           <div className="space-y-1.5 mt-3 border-t border-[#E8E4DC] pt-3 font-sans">
-            {evidenceTypeData.map((item, i) => (
+            {evidenceTypeData.length === 0 ? (
+              <p className="text-xs text-[#5E7A91]">No evidence type breakdown is available.</p>
+            ) : evidenceTypeData.map((item, i) => (
               <div
                 key={i}
                 className="flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg hover:bg-[#F8F6F1] transition-colors"
@@ -497,10 +498,10 @@ export const Dashboard = () => {
                 </div>
                 <div>
                   <h2 className="font-serif-clean text-lg font-bold text-[#172D46] tracking-wide">
-                    Live Audit Ledger
+                    Audit Records
                   </h2>
                   <p className="font-sans text-xs text-[#5E7A91] mt-0.5">
-                    Immutable investigation ledger
+                    Records returned by the audit API
                   </p>
                 </div>
               </div>
@@ -515,9 +516,13 @@ export const Dashboard = () => {
 
             {/* Audit Log Cards */}
             <div className="space-y-2.5 mt-4 overflow-y-auto max-h-[380px] pr-1">
-              {auditLogs.length === 0 ? (
+              {auditLogsError ? (
+                <div role="alert" className="p-6 text-center text-xs text-[#9B2C2C] font-sans">
+                  Audit records are unavailable: {auditLogsError}
+                </div>
+              ) : auditLogs.length === 0 ? (
                 <div className="p-6 text-center text-xs text-[#5E7A91] font-sans">
-                  No audit activity recorded yet.
+                  No audit records were returned.
                 </div>
               ) : (
                 auditLogs.slice(0, 5).map((log) => (
@@ -530,7 +535,7 @@ export const Dashboard = () => {
                         {log.actionType}
                       </span>
                       <span className="text-[#5E7A91] font-mono text-[10px]">
-                        {new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        {log.timestamp ? new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Time unavailable'}
                       </span>
                     </div>
                     <p className="text-[11px] text-[#233B54] line-clamp-2 leading-relaxed font-sans">
@@ -539,7 +544,7 @@ export const Dashboard = () => {
                     <div className="mt-2 pt-1.5 border-t border-[#E8E4DC] flex items-center justify-between text-[10px] text-[#5E7A91] font-sans">
                       <span className="font-semibold text-[#172D46]">{log.role}</span>
                       <span className="font-mono font-bold text-[#172D46] bg-[#C5A77B] px-2 py-0.5 rounded border border-[#A88A5E]">
-                        Block #{log.blockNumber}
+                        {log.id}
                       </span>
                     </div>
                   </div>

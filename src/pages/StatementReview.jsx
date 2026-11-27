@@ -4,15 +4,8 @@ import {
   GitCompare, 
   CheckCircle2, 
   History, 
-  AlertCircle, 
-  HelpCircle, 
-  ShieldCheck, 
-  ArrowRight, 
   Clock, 
-  Sparkles,
-  Info,
-  UserCheck,
-  Hash
+  Sparkles
 } from 'lucide-react';
 import { useCase } from '../context/CaseContext';
 import { EthicalNoticeBanner } from '../components/common/EthicalNoticeBanner';
@@ -23,7 +16,7 @@ export const StatementReview = () => {
     raw: '',
     aiReconstructed: '',
     victimApproved: '',
-    victimApprovalMetadata: { isApproved: false, approvedTimestamp: null, digitalSignature: 'NONE', verifiedMethod: 'None' },
+    victimApprovalMetadata: { isApproved: false, approvedTimestamp: null },
     versionHistory: [],
     phraseAnalysis: []
   };
@@ -49,7 +42,7 @@ export const StatementReview = () => {
               Patient Narrative Review &amp; AI Reconstruction
             </h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#EAF1F7] border border-[#8FAFC4]/60 text-[#294D6B] font-mono text-[10px] font-bold shadow-2xs">
-              VERIFIED RECORD
+              Review required
             </span>
           </div>
           <p className="text-xs text-[#5E7A91] mt-1 font-sans">
@@ -114,7 +107,7 @@ export const StatementReview = () => {
                     <h2 className="font-serif-clean text-base font-bold text-[#172D46]">Patient Intake Narrative (Raw Transcript/Text)</h2>
                   </div>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#FAF6EF] text-[#8E6E3C] border border-[#C5A77B]/50 font-bold">
-                    RAW AUDIO TRANSCRIPT
+                    Patient-submitted text
                   </span>
                 </div>
                 <div className="p-4 rounded-xl bg-[#F8F6F1] border border-[#E0D9CD] text-xs text-[#233B54] leading-relaxed font-sans min-h-[220px]">
@@ -123,8 +116,8 @@ export const StatementReview = () => {
               </div>
 
               <div className="mt-4 pt-3 border-t border-[#E8E4DC] text-[11px] text-[#5E7A91] flex items-center justify-between font-mono">
-                <span>Ingest: Patient Portal Verbatim Record</span>
-                <span>Recorded: {statements.rawCreatedAt ? new Date(statements.rawCreatedAt).toLocaleString() : 'Pending'}</span>
+                <span>Source: Patient-submitted statement</span>
+                <span>Recorded: {statements.rawCreatedAt ? new Date(statements.rawCreatedAt).toLocaleString() : 'Not provided'}</span>
               </div>
             </div>
 
@@ -136,10 +129,10 @@ export const StatementReview = () => {
                 <div className="flex items-center justify-between pb-3 border-b border-[#E8E4DC] mb-3">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-[#294D6B]" />
-                    <h2 className="font-serif-clean text-base font-bold text-[#172D46]">AI Reconstructed Chronological Narrative</h2>
+                    <h2 className="font-serif-clean text-base font-bold text-[#172D46]">AI-Generated Reconstruction</h2>
                   </div>
                   <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-md bg-[#EAF1F7] text-[#294D6B] border border-[#8FAFC4]/60 font-bold">
-                    CORROBORATED CHRONOLOGY
+                    Human review required
                   </span>
                 </div>
                 <div className="p-4 rounded-xl bg-[#F4F8FA] border border-[#C5D8E4] text-xs text-[#172D46] leading-relaxed font-sans min-h-[220px] font-medium">
@@ -148,9 +141,15 @@ export const StatementReview = () => {
               </div>
 
               <div className="mt-4 pt-3 border-t border-[#E8E4DC] text-[11px] text-[#294D6B] flex items-center justify-between font-mono font-semibold">
-                <span>Source: {statements.aiSource === 'live' ? 'Live Gemini Synthesis' : 'Seeded / Simulated Chronology'}</span>
+                <span>
+                  Source: {statements.aiSource === 'live'
+                    ? 'Live provider'
+                    : statements.aiSource === 'demo'
+                    ? 'Synthetic demo'
+                    : 'Not provided'}
+                </span>
                 <span className="text-[#5E7A91]">
-                  {statements.victimApprovalMetadata?.isApproved ? 'Patient Approved' : 'Awaiting Review'}
+                  {statements.victimApprovalMetadata?.isApproved ? 'Patient approved' : 'Not approved'}
                 </span>
               </div>
             </div>
@@ -215,6 +214,11 @@ export const StatementReview = () => {
 
             {/* Phrase items list */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {filteredPhrases.length === 0 && (
+                <p className="col-span-full text-xs text-[#5E7A91]">
+                  No phrase-level review items were provided.
+                </p>
+              )}
               {filteredPhrases.map((phrase, idx) => {
                 const isSelected = activePhrase?.original === phrase.original;
 
@@ -246,12 +250,8 @@ export const StatementReview = () => {
                         <span className="text-[10px] font-mono text-[#8FAFC4] block font-semibold">ORIGINAL PHRASE</span>
                         <span className="text-[#9B2C2C] font-sans font-medium italic">"{phrase.original}"</span>
                       </div>
-                      <div>
-                        <span className="text-[10px] font-mono text-[#8FAFC4] block font-semibold">RECONSTRUCTED REFERENCE</span>
-                        <span className="text-[#294D6B] font-sans font-semibold">"{phrase.reconstructed}"</span>
-                      </div>
                       <div className="pt-2 border-t border-[#E8E4DC]">
-                        <span className="text-[10px] font-mono text-[#8FAFC4] block font-semibold">INVESTIGATIVE RATIONALE</span>
+                        <span className="text-[10px] font-mono text-[#8FAFC4] block font-semibold">DETAILS</span>
                         <p className="text-[11px] text-[#233B54] mt-0.5 leading-relaxed font-sans">{phrase.explanation}</p>
                       </div>
                     </div>
@@ -272,16 +272,16 @@ export const StatementReview = () => {
             <div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-[#294D6B]" />
-                <h2 className="font-serif-clean text-lg font-bold text-[#172D46]">Victim-Approved Official Statement</h2>
+                <h2 className="font-serif-clean text-lg font-bold text-[#172D46]">Patient-Approved Statement</h2>
               </div>
               <p className="text-xs text-[#5E7A91] mt-1 font-sans">
-                Concurred and cryptographically signed by the victim through the secure legal portal.
+                Approval state and timestamp are shown only when provided by the backend.
               </p>
             </div>
 
             <div className="flex items-center gap-2">
               <span className="px-3 py-1 rounded-xl bg-[#EAF1F7] text-[#294D6B] border border-[#8FAFC4]/60 font-mono text-xs font-bold shadow-2xs">
-                LEGAL STATUS: ADMISSIBLE
+                APPROVAL: {statements.victimApprovalMetadata?.isApproved ? 'RECORDED' : 'NOT RECORDED'}
               </span>
             </div>
           </div>
@@ -297,27 +297,25 @@ export const StatementReview = () => {
                 <span>APPROVAL TIMESTAMP</span>
               </div>
               <div className="font-mono text-xs text-[#172D46] font-semibold">
-                {statements.victimApprovalMetadata?.approvedTimestamp ? new Date(statements.victimApprovalMetadata.approvedTimestamp).toLocaleString() : 'Pending Patient Approval'}
+                {statements.victimApprovalMetadata?.approvedTimestamp ? new Date(statements.victimApprovalMetadata.approvedTimestamp).toLocaleString() : 'Not provided'}
               </div>
             </div>
 
             <div className="p-3.5 bg-white border border-[#D8D2C6] rounded-xl shadow-2xs">
               <div className="flex items-center gap-1.5 text-[#5E7A91] text-[10px] font-mono mb-1 font-semibold">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#294D6B]" />
-                <span>VERIFICATION METHOD</span>
+                <span>APPROVAL METHOD</span>
               </div>
               <div className="text-xs text-[#172D46] font-sans font-semibold">
-                {statements.victimApprovalMetadata?.verifiedMethod || 'None'}
+                Not provided
               </div>
             </div>
 
             <div className="p-3.5 bg-white border border-[#D8D2C6] rounded-xl shadow-2xs">
               <div className="flex items-center gap-1.5 text-[#5E7A91] text-[10px] font-mono mb-1 font-semibold">
-                <Hash className="w-3.5 h-3.5 text-[#294D6B]" />
                 <span>DIGITAL SIGNATURE HASH</span>
               </div>
-              <div className="font-mono text-[10px] text-[#294D6B] truncate font-bold" title={statements.victimApprovalMetadata?.digitalSignature}>
-                {statements.victimApprovalMetadata?.digitalSignature || 'NOT SIGNED'}
+              <div className="font-mono text-[10px] text-[#294D6B] truncate font-bold">
+                Not provided
               </div>
             </div>
           </div>
@@ -330,9 +328,9 @@ export const StatementReview = () => {
           <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#294D6B] via-[#C5A77B] to-transparent" />
 
           <div className="pb-3 border-b border-[#E8E4DC]">
-            <h2 className="font-serif-clean text-lg font-bold text-[#172D46]">Statement Iteration &amp; Chain of Custody History</h2>
+            <h2 className="font-serif-clean text-lg font-bold text-[#172D46]">Statement Version History</h2>
             <p className="text-xs text-[#5E7A91] mt-1 font-sans">
-              Immutable audit trail of statement transcript revisions from raw ingestion to legal confirmation.
+              Versions returned by the backend. This is not a cryptographic audit trail.
             </p>
           </div>
 

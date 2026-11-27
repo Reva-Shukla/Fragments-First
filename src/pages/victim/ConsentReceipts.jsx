@@ -384,7 +384,7 @@ export default function ConsentReceipts() {
                     <div>
                       <span className="font-semibold text-[#172D46] block">All Submitted Statements</span>
                       <span className="text-[#5E7A91] text-[11px]">
-                        Reviewers can view all submitted records including drafts pending your approval.
+                        Reviewers can view statements you have submitted. Private drafts are visible only to you.
                       </span>
                     </div>
                   </label>

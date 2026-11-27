@@ -8,27 +8,23 @@ import {
   Search, 
   ShieldAlert, 
   FileCheck2, 
-  Layers, 
-  Edit3, 
-  ExternalLink,
-  ChevronRight,
-  Info
+  Edit3
 } from 'lucide-react';
 import { useCase } from '../context/CaseContext';
-import { useAuth } from '../context/AuthContext';
 import { Badge } from '../components/common/Badge';
 import { EthicalNoticeBanner } from '../components/common/EthicalNoticeBanner';
 import { Modal } from '../components/common/Modal';
 
 export const ClaimVerification = () => {
   const { currentCase, updateClaimStatus } = useCase();
-  const { currentUser } = useAuth();
 
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [editingClaim, setEditingClaim] = useState(null);
   const [newStatus, setNewStatus] = useState('SUPPORTED');
   const [newExplanation, setNewExplanation] = useState('');
+  const [savingReview, setSavingReview] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const claimsList = currentCase.claims || [];
 
@@ -59,16 +55,26 @@ export const ClaimVerification = () => {
   };
 
   const handleOpenEdit = (claim) => {
+    if (!claim.verificationId) return;
     setEditingClaim(claim);
     setNewStatus(claim.status);
-    setNewExplanation(claim.explanation);
+    setNewExplanation(claim.reviewerNotes || '');
+    setSaveError('');
   };
 
-  const handleSaveClaim = (e) => {
+  const handleSaveClaim = async (e) => {
     e.preventDefault();
-    if (editingClaim) {
-      updateClaimStatus(editingClaim.id, newStatus, newExplanation);
-      setEditingClaim(null);
+    if (editingClaim && !savingReview) {
+      setSavingReview(true);
+      setSaveError('');
+      try {
+        await updateClaimStatus(editingClaim.id, newStatus, newExplanation);
+        setEditingClaim(null);
+      } catch (err) {
+        setSaveError(err.response?.data?.detail || err.message || 'Could not save this review.');
+      } finally {
+        setSavingReview(false);
+      }
     }
   };
 
@@ -102,6 +108,9 @@ export const ClaimVerification = () => {
           <span className="px-3 py-1 rounded-xl bg-white text-[#5E7A91] border border-[#D8D2C6] text-xs font-mono shadow-xs">
             {claimsList.filter(c => c.status === 'UNVERIFIED').length} Unverified
           </span>
+          <span className="px-3 py-1 rounded-xl bg-white text-[#5E7A91] border border-[#D8D2C6] text-xs font-mono shadow-xs">
+            {claimsList.filter(c => c.status === 'NOT_EVALUATED').length} Not evaluated
+          </span>
         </div>
       </div>
 
@@ -130,11 +139,12 @@ export const ClaimVerification = () => {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="w-full bg-white border border-[#D8D2C6] rounded-xl px-3 py-2 text-xs text-[#172D46] focus:outline-hidden focus:border-[#294D6B] transition-all font-mono shadow-xs"
             >
-              <option value="ALL">All 4-Tier Statuses</option>
+              <option value="ALL">All statuses</option>
               <option value="SUPPORTED">SUPPORTED (Corroborated)</option>
               <option value="CONTRADICTED">CONTRADICTED (Factual Mismatch)</option>
               <option value="PARTIALLY SUPPORTED">PARTIALLY SUPPORTED</option>
               <option value="UNVERIFIED">UNVERIFIED</option>
+              <option value="NOT_EVALUATED">NOT EVALUATED</option>
             </select>
           </div>
         </div>
@@ -168,7 +178,9 @@ export const ClaimVerification = () => {
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-1.5 text-xs font-mono text-[#5E7A91]">
                   <span>Confidence:</span>
-                  <span className="text-[#172D46] font-semibold">{Math.round((claim.confidence ?? 0.75) * 100)}%</span>
+                  <span className="text-[#172D46] font-semibold">
+                    {claim.confidence == null ? 'Not provided' : `${Math.round(claim.confidence * 100)}%`}
+                  </span>
                 </div>
                 <Badge variant={claim.status} size="md">
                   {getStatusIcon(claim.status)}
@@ -188,8 +200,13 @@ export const ClaimVerification = () => {
                 Objective Factual Corroboration / Contradiction Analysis
               </span>
               <p className="text-xs text-[#233B54] leading-relaxed bg-[#F5F2EB]/60 p-3.5 rounded-xl border border-[#D8D2C6]">
-                {claim.explanation}
+                {claim.explanation || 'No verification assessment is available.'}
               </p>
+              {claim.reviewerNotes && (
+                <p className="text-xs text-[#233B54] leading-relaxed mt-2">
+                  Reviewer notes: {claim.reviewerNotes}
+                </p>
+              )}
             </div>
 
             {/* Missing Information Gap Alert */}
@@ -229,10 +246,12 @@ export const ClaimVerification = () => {
 
               <button
                 onClick={() => handleOpenEdit(claim)}
-                className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#EAF1F7] text-[#294D6B] text-xs font-medium border border-[#D8D2C6] hover:border-[#294D6B] flex items-center gap-1.5 transition-all shadow-xs self-end sm:self-auto cursor-pointer"
+                disabled={!claim.verificationId}
+                title={!claim.verificationId ? 'This claim has no saved assessment to review.' : undefined}
+                className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-[#EAF1F7] disabled:opacity-50 disabled:cursor-not-allowed text-[#294D6B] text-xs font-medium border border-[#D8D2C6] hover:border-[#294D6B] flex items-center gap-1.5 transition-all shadow-xs self-end sm:self-auto cursor-pointer"
               >
                 <Edit3 className="w-3.5 h-3.5 text-[#294D6B]" />
-                <span>Adjust Corroboration</span>
+                <span>{claim.verificationId ? 'Review Assessment' : 'No Saved Assessment'}</span>
               </button>
             </div>
           </div>
@@ -245,10 +264,13 @@ export const ClaimVerification = () => {
           isOpen={!!editingClaim}
           onClose={() => setEditingClaim(null)}
           title={`Adjust Corroboration Status: ${editingClaim.id}`}
-          subtitle="Modifications are written to the immutable investigation ledger"
+          subtitle="Changes are shown only after the backend confirms the review."
           maxWidth="max-w-lg"
         >
           <form onSubmit={handleSaveClaim} className="space-y-4 text-xs">
+            {saveError && (
+              <div role="alert" className="notice notice-rose">{saveError}</div>
+            )}
             <div className="p-3.5 bg-white rounded-xl border border-[#D8D2C6] shadow-xs">
               <span className="text-[10px] font-mono text-[#294D6B] block mb-1 font-semibold">CLAIM STATEMENT</span>
               <p className="text-[#172D46] font-medium font-reading">"{editingClaim.claimText}"</p>
@@ -288,16 +310,18 @@ export const ClaimVerification = () => {
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setEditingClaim(null)}
+                onClick={() => !savingReview && setEditingClaim(null)}
+                disabled={savingReview}
                 className="px-3.5 py-1.5 bg-white text-[#5E7A91] hover:text-[#172D46] rounded-xl border border-[#D8D2C6] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
+                disabled={savingReview}
                 className="px-4 py-2 bg-[#294D6B] hover:bg-[#172D46] text-white font-medium rounded-xl shadow-xs transition-colors cursor-pointer"
               >
-                Commit Determination
+                {savingReview ? 'Saving review...' : 'Save Review'}
               </button>
             </div>
           </form>

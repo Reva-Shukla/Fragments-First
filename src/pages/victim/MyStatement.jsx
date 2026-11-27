@@ -28,6 +28,7 @@ export default function MyStatement() {
   const [selectedCaseId, setSelectedCaseId] = useState('');
   const [text, setText] = useState('');
   const [loadingCases, setLoadingCases] = useState(true);
+  const [casesError, setCasesError] = useState('');
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(null);
@@ -41,15 +42,31 @@ export default function MyStatement() {
     setVoiceDirty(isDirty);
   }, []);
 
-  useEffect(() => {
-    casesApi.list()
-      .then(({ data }) => setCases(data))
-      .catch(() => {})
-      .finally(() => setLoadingCases(false));
+  const loadCases = useCallback(async () => {
+    setLoadingCases(true);
+    setCasesError('');
+    try {
+      const { data } = await casesApi.list();
+      if (!Array.isArray(data)) {
+        throw new Error('The case list response was not in the expected format.');
+      }
+      setCases(data);
+    } catch (err) {
+      setCasesError(err.response?.data?.detail || err.message || 'Could not load your case records.');
+    } finally {
+      setLoadingCases(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadCases();
+  }, [loadCases]);
 
   async function ensureCase() {
     if (selectedCaseId) return parseInt(selectedCaseId, 10);
+    if (casesError) {
+      throw new Error('Your case records could not be loaded. Retry before saving or submitting.');
+    }
     setCreatingCase(true);
     try {
       const { data } = await casesApi.create({
@@ -74,7 +91,7 @@ export default function MyStatement() {
       toast('Draft saved privately. It is visible only to you.', 'success');
       return true;
     } catch (err) {
-      toast(err.response?.data?.detail || 'Could not save draft.', 'error');
+      toast(err.response?.data?.detail || err.message || 'Could not save draft.', 'error');
       return false;
     } finally {
       setSavingDraft(false);
@@ -96,7 +113,7 @@ export default function MyStatement() {
       toast('Statement submitted. Your original words are permanently preserved.', 'success');
       return true;
     } catch (err) {
-      toast(err.response?.data?.detail || 'Submission failed.', 'error');
+      toast(err.response?.data?.detail || err.message || 'Submission failed.', 'error');
       return false;
     } finally {
       setSubmitting(false);
@@ -171,6 +188,15 @@ export default function MyStatement() {
           Incomplete memories, approximate times, and partial thoughts are all respected. Save a private draft anytime, and return whenever you feel comfortable.
         </p>
       </div>
+
+      {casesError && (
+        <div role="alert" className="notice notice-rose mb-6 flex flex-wrap items-center justify-between gap-3">
+          <span>{casesError}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={loadCases}>
+            Retry loading records
+          </button>
+        </div>
+      )}
 
       {/* Writing Area */}
       {!submitted && (
@@ -299,7 +325,7 @@ export default function MyStatement() {
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => handleSaveDraft()}
-                disabled={savingDraft || submitting || creatingCase}
+                disabled={savingDraft || submitting || creatingCase || Boolean(casesError)}
               >
                 {savingDraft || creatingCase ? <Spinner /> : <Save className="w-4 h-4 text-[#8FAFC4]" />}
                 <span>Save Draft Privately</span>
@@ -310,7 +336,7 @@ export default function MyStatement() {
                 type="button"
                 className="btn btn-primary"
                 onClick={() => handleSubmit()}
-                disabled={submitting || savingDraft || creatingCase}
+                disabled={submitting || savingDraft || creatingCase || Boolean(casesError)}
               >
                 {submitting ? <Spinner /> : <Send className="w-4 h-4 text-[#FCFBF9]" />}
                 <span>Submit Narrative</span>
@@ -336,7 +362,7 @@ export default function MyStatement() {
               onDirtyChange={handleVoiceDirtyChange}
               submitting={submitting || creatingCase}
               savingDraft={savingDraft || creatingCase}
-              disabled={submitting || savingDraft || creatingCase}
+              disabled={submitting || savingDraft || creatingCase || Boolean(casesError)}
             />
           </div>
         </div>

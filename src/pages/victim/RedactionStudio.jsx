@@ -147,7 +147,7 @@ export default function RedactionStudio() {
       <div className="page-header">
         <div className="flex items-center gap-3 mb-1">
           <h1 className="page-header-title mb-0">Supporting Records &amp; Redaction</h1>
-          <span className="prototype-label">Client-Side Tool</span>
+          <span className="prototype-label">Prototype Only — Local Preview</span>
         </div>
         <p className="page-header-subtitle">
           Obscure personal identifiers, provider names, addresses, or sensitive health details before sharing supporting documentation.
@@ -160,9 +160,9 @@ export default function RedactionStudio() {
         <div className="flex items-start gap-2.5">
           <ShieldCheck className="w-4 h-4 text-[#C5A77B] shrink-0 mt-0.5" />
           <div className="text-xs leading-relaxed">
-            <strong className="text-[#172D46] font-semibold">100% Client-Side Privacy:</strong>
+            <strong className="text-[#172D46] font-semibold">Prototype only — local preview:</strong>
             <span className="text-[#5E7A91] block mt-0.5">
-              Paste your documentation or medical notes below and mark words to redact. All text processing occurs strictly in your device's memory.
+              Text is processed in this browser session. This tool does not alter submitted records or verify secure document redaction.
             </span>
           </div>
         </div>

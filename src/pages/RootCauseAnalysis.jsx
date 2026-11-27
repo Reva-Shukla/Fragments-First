@@ -1,32 +1,11 @@
 import React, { useState } from 'react';
 import { 
-  GitFork, 
   CheckCircle2, 
-  XCircle, 
-  AlertTriangle, 
-  HelpCircle, 
-  ShieldCheck, 
-  ArrowRight, 
-  Search, 
-  FileText, 
-  Activity, 
-  Layers,
-  ChevronRight,
-  Info,
+  XCircle,
   Scale
 } from 'lucide-react';
-import { 
-  ResponsiveContainer, 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  Tooltip, 
-  Cell 
-} from 'recharts';
 import { useCase } from '../context/CaseContext';
 import { EthicalNoticeBanner } from '../components/common/EthicalNoticeBanner';
-import { Badge } from '../components/common/Badge';
 
 export const RootCauseAnalysis = () => {
   const { currentCase } = useCase();
@@ -35,75 +14,46 @@ export const RootCauseAnalysis = () => {
   const [selectedHypothesis, setSelectedHypothesis] = useState(null);
   const activeHypothesis = selectedHypothesis || rootCauses[0] || null;
 
-  const chartData = rootCauses.map((hyp) => ({
-    name: `Hypothesis #${hyp.rank}`,
-    title: hyp.title.length > 25 ? hyp.title.slice(0, 25) + '...' : hyp.title,
-    probability: hyp.probabilityScore,
-    color: hyp.rank === 1 ? '#294D6B' : hyp.rank === 2 ? '#C5A77B' : '#8FAFC4'
-  }));
-
   return (
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">Root Cause Analysis & Hypothesis Ranking</h1>
+            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">Hypothesis Review</h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#EAF1F7] border border-[#294D6B]/30 text-[#294D6B] font-mono text-[10px] font-semibold">
               MULTI-HYPOTHESIS ENGINE
             </span>
           </div>
           <p className="text-xs text-[#5E7A91] mt-1">
-            Case Ref: <span className="text-[#294D6B] font-mono font-medium">{currentCase.id}</span> • Probabilistic weighting of competing investigative hypotheses
+            Case Ref: <span className="text-[#294D6B] font-mono font-medium">{currentCase.id}</span> • Review saved hypotheses and their linked records; no probability scores are provided.
           </p>
         </div>
 
-        {/* Primary Determination Badge */}
-        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#EAF1F7] border border-[#294D6B]/30 text-xs text-[#294D6B] font-mono shadow-xs font-semibold">
-          <CheckCircle2 className="w-4 h-4 text-[#294D6B]" />
-          <span>PRIMARY FINDING: RANK #1 (92% FORENSIC CERTAINTY)</span>
+        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white border border-[#D8D2C6] text-xs text-[#5E7A91] font-mono shadow-xs font-semibold">
+          Probability scores: not provided
         </div>
       </div>
 
       <EthicalNoticeBanner />
 
-      {/* Comparative Probability Bar Chart */}
+      {/* Hypothesis score availability */}
       <div className="bg-[#FCFBF9] border border-[#D8D2C6] rounded-2xl p-6 shadow-xs relative overflow-hidden">
         <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#C5A77B]/40 to-transparent" />
 
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h2 className="font-serif-clean text-base font-bold text-[#172D46]">Hypothesis Corroboration Comparison</h2>
-            <p className="text-xs text-[#5E7A91]">Probabilistic weight assigned by physical telemetry and corroboration matrices</p>
+            <h2 className="font-serif-clean text-base font-bold text-[#172D46]">Hypothesis Assessment Scores</h2>
+            <p className="text-xs text-[#5E7A91]">Assessment scores are unavailable from the current API.</p>
           </div>
         </div>
 
-        <div className="h-44 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData} layout="vertical" margin={{ top: 5, right: 30, left: 40, bottom: 5 }}>
-              <XAxis type="number" domain={[0, 100]} stroke="#5E7A91" fontSize={11} unit="%" />
-              <YAxis dataKey="name" type="category" stroke="#5E7A91" fontSize={11} width={90} />
-              <Tooltip
-                contentStyle={{ 
-                  backgroundColor: '#172D46', 
-                  borderColor: '#C5A77B', 
-                  borderRadius: '12px', 
-                  color: '#FCFBF9',
-                  fontSize: '12px' 
-                }}
-                formatter={(val) => [`${val}% Probability`, 'Forensic Score']}
-              />
-              <Bar dataKey="probability" radius={[0, 6, 6, 0]}>
-                {chartData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.color} />
-                ))}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+        <div className="h-44 w-full flex items-center justify-center text-xs text-[#5E7A91]">
+          No assessment scores are available to compare.
         </div>
       </div>
 
-      {/* Ranked Hypotheses List */}
+      {/* Saved Hypotheses */}
       <div className="space-y-4">
         {rootCauses.length === 0 ? (
           <div className="p-10 text-center text-xs text-[#5E7A91] font-sans bg-[#FCFBF9] border border-[#D8D2C6] rounded-2xl">
@@ -130,32 +80,22 @@ export const RootCauseAnalysis = () => {
               {/* Header row */}
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-[#D8D2C6]/70 mb-3">
                 <div className="flex items-center gap-3">
-                  <span className={`w-8 h-8 rounded-xl flex items-center justify-center font-mono font-bold text-xs ${
-                    hyp.rank === 1
-                      ? 'bg-[#294D6B] text-white shadow-xs'
-                      : 'bg-white text-[#5E7A91] border border-[#D8D2C6]'
-                  }`}>
-                    #{hyp.rank}
+                  <span className="w-8 h-8 rounded-xl flex items-center justify-center font-mono font-bold text-xs bg-white text-[#5E7A91] border border-[#D8D2C6]">
+                    H
                   </span>
                   <div>
                     <h3 className="text-sm font-bold text-[#172D46]">{hyp.title}</h3>
-                    <span className="text-[11px] text-[#294D6B] font-mono font-medium">Category: {hyp.category}</span>
+                    <span className="text-[11px] text-[#294D6B] font-mono font-medium">Category: {hyp.category || 'Not provided'}</span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3 self-end sm:self-auto">
                   <div className="text-right">
-                    <span className="text-[10px] text-[#5E7A91] font-mono block">PROBABILITY</span>
-                    <span className={`text-base font-bold font-mono ${hyp.rank === 1 ? 'text-[#294D6B]' : 'text-[#8E6E3C]'}`}>
-                      {hyp.probabilityScore}%
-                    </span>
+                    <span className="text-[10px] text-[#5E7A91] font-mono block">SCORE</span>
+                    <span className="text-sm font-bold font-mono text-[#5E7A91]">Not provided</span>
                   </div>
-                  <span className={`px-3 py-1 rounded-xl text-xs font-mono font-medium border ${
-                    hyp.rank === 1
-                      ? 'bg-[#EAF1F7] text-[#294D6B] border-[#294D6B]/30'
-                      : 'bg-white text-[#5E7A91] border-[#D8D2C6]'
-                  }`}>
-                    {hyp.confidenceLevel}
+                  <span className="px-3 py-1 rounded-xl text-xs font-mono font-medium border bg-white text-[#5E7A91] border-[#D8D2C6]">
+                    Not ranked
                   </span>
                 </div>
               </div>

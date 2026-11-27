@@ -1,18 +1,7 @@
 import React, { useState } from 'react';
 import { 
-  Clock, 
-  Filter, 
-  GitCommit, 
-  ShieldCheck, 
-  AlertTriangle, 
-  PhoneCall, 
-  ShieldAlert, 
-  Ambulance, 
-  Building2, 
-  User, 
-  ArrowRight,
-  Info,
-  Maximize2
+  Clock,
+  Info
 } from 'lucide-react';
 import { useCase } from '../context/CaseContext';
 import { EthicalNoticeBanner } from '../components/common/EthicalNoticeBanner';
@@ -25,10 +14,9 @@ export const TimelineAnalysis = () => {
   const [selectedEvent, setSelectedEvent] = useState(null);
 
   const serviceCategories = [
-    { id: 'ALL', label: 'All Records', icon: Clock, count: timelineEvents.length },
-    { id: 'Patient Report', label: 'Patient Reports', icon: User, color: 'text-[#C5A77B]' },
-    { id: 'Claim Anchor', label: 'Claim Anchors', icon: ShieldAlert, color: 'text-[#172D46]' },
-    { id: 'Evidence Record', label: 'Supporting Evidence', icon: Building2, color: 'text-[#294D6B]' },
+    { id: 'ALL', label: 'All Records' },
+    ...Array.from(new Set(timelineEvents.map((event) => event.service).filter((service) => service && service !== 'Not provided')))
+      .map((service) => ({ id: service, label: service })),
   ];
 
   const filteredEvents = selectedService === 'ALL'
@@ -40,35 +28,24 @@ export const TimelineAnalysis = () => {
     filteredEvents[0] ||
     null;
 
-  const getServiceIcon = (service = '') => {
-    if (service.includes('Patient') || service.includes('Victim')) return User;
-    if (service.includes('Helpline')) return PhoneCall;
-    if (service.includes('Claim') || service.includes('Police')) return ShieldAlert;
-    if (service.includes('Ambulance')) return Ambulance;
-    if (service.includes('Evidence') || service.includes('Hospital')) return Building2;
-    return Clock;
-  };
-
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">Multi-Service Incident &amp; Care Timeline</h1>
+            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">Case Timeline</h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#EAF1F7] border border-[#294D6B]/30 text-[#294D6B] font-mono text-[10px] font-semibold">
-              SYNCHRONIZED CHRONOLOGY
+              Backend Events
             </span>
           </div>
           <p className="text-xs text-[#5E7A91] mt-1">
-            Case Ref: <span className="text-[#294D6B] font-mono font-medium">{currentCase.id}</span> • NTP-synchronized chronology mapping patient narratives against clinical, EMS &amp; public safety telemetries
+            Case Ref: <span className="text-[#294D6B] font-mono font-medium">{currentCase.id}</span> • Times and event details are displayed as returned by the backend.
           </p>
         </div>
 
-        {/* Sync Status Badge */}
-        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white border border-[#D8D2C6] text-xs text-[#294D6B] font-mono shadow-xs">
-          <span className="w-2 h-2 rounded-full bg-[#294D6B] animate-ping" />
-          <span className="font-semibold">MASTER CLOCK: GPS-UTC NORMALIZED</span>
+        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-white border border-[#D8D2C6] text-xs text-[#5E7A91] font-mono shadow-xs">
+          <span className="font-semibold">Time normalization: not provided</span>
         </div>
       </div>
 
@@ -77,7 +54,6 @@ export const TimelineAnalysis = () => {
       {/* Service Lane Filter Tabs */}
       <div className="flex flex-wrap items-center gap-2 bg-[#FCFBF9] border border-[#D8D2C6] p-2 rounded-2xl shadow-xs">
         {serviceCategories.map((cat) => {
-          const Icon = cat.icon;
           const isSelected = selectedService === cat.id;
 
           return (
@@ -90,7 +66,7 @@ export const TimelineAnalysis = () => {
                   : 'text-[#5E7A91] hover:text-[#172D46] hover:bg-white'
               }`}
             >
-              <Icon className={`w-3.5 h-3.5 ${isSelected ? 'text-white' : cat.color || ''}`} />
+              <Clock className={`w-3.5 h-3.5 ${isSelected ? 'text-white' : ''}`} />
               <span>{cat.label}</span>
             </button>
           );
@@ -105,8 +81,8 @@ export const TimelineAnalysis = () => {
 
           <div className="flex items-center justify-between pb-3 border-b border-[#D8D2C6]/70 mb-5">
             <div>
-              <h2 className="font-serif-clean text-base font-bold text-[#172D46]">Synchronized Event Stream</h2>
-              <p className="text-xs text-[#5E7A91]">Events chronologically re-aligned with clock uncertainty margins</p>
+              <h2 className="font-serif-clean text-base font-bold text-[#172D46]">Timeline Events</h2>
+              <p className="text-xs text-[#5E7A91]">Events shown in the order returned by the backend</p>
             </div>
             <span className="text-[11px] font-mono text-[#294D6B] font-semibold bg-[#EAF1F7] px-2.5 py-0.5 rounded-full border border-[#294D6B]/30">
               {filteredEvents.length} KEY EVENTS
@@ -116,11 +92,10 @@ export const TimelineAnalysis = () => {
           <div className="relative pl-6 space-y-6 before:absolute before:left-3 before:top-3 before:bottom-3 before:w-0.5 before:bg-[#D8D2C6]">
             {filteredEvents.length === 0 ? (
               <div className="p-8 text-center text-xs text-[#5E7A91] font-sans">
-                No timeline events logged for this docket yet. Chronological events are generated automatically from corroborated statements and technical telemetry.
+                No timeline events were returned for this case.
               </div>
             ) : (
               filteredEvents.map((event) => {
-                const IconComponent = getServiceIcon(event.service);
                 const isSelected = activeEvent?.id === event.id;
 
                 return (
@@ -136,7 +111,7 @@ export const TimelineAnalysis = () => {
                         ? 'bg-[#294D6B] border-[#172D46] text-white shadow-sm'
                         : 'bg-white border-[#D8D2C6] text-[#5E7A91]'
                     }`}>
-                      <IconComponent className="w-3 h-3" />
+                      <Clock className="w-3 h-3" />
                     </div>
 
                     <div className={`w-full rounded-2xl p-5 border transition-all ${
@@ -152,7 +127,7 @@ export const TimelineAnalysis = () => {
                           <span className="font-bold text-xs text-[#172D46]">{event.eventTitle || event.event || 'Recorded Event'}</span>
                         </div>
                         <span className="font-mono text-[#294D6B] font-bold text-xs">
-                          {event.correctedTimestamp || event.time || 'Logged'}
+                          {event.time || 'Not provided'}
                         </span>
                       </div>
 
@@ -160,18 +135,14 @@ export const TimelineAnalysis = () => {
                         {event.description}
                       </p>
 
-                      <div className="mt-3 pt-2.5 border-t border-[#D8D2C6]/60 grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] font-mono">
+                      <div className="mt-3 pt-2.5 border-t border-[#D8D2C6]/60 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-mono">
                         <div>
-                          <span className="text-[10px] text-[#5E7A91] block">ORIGINAL LOGGED:</span>
-                          <span className="text-[#172D46]">{event.originalTimestamp || event.time || 'N/A'}</span>
+                          <span className="text-[10px] text-[#5E7A91] block">REPORTED TIME:</span>
+                          <span className="text-[#172D46]">{event.originalTimestamp || 'Not provided'}</span>
                         </div>
                         <div>
-                          <span className="text-[10px] text-[#5E7A91] block">CLOCK UNCERTAINTY:</span>
-                          <span className="text-[#9B2C2C] font-semibold">{event.clockUncertainty || '±1.2 sec (GPS lock)'}</span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-[#5E7A91] block">SYNC DRIFT OFFSET:</span>
-                          <span className="text-[#294D6B] font-semibold">{event.syncDelta || 'Synchronized'}</span>
+                          <span className="text-[10px] text-[#5E7A91] block">TIME PRECISION:</span>
+                          <span className="text-[#172D46]">{event.precision || 'Not provided'}</span>
                         </div>
                       </div>
                     </div>
@@ -182,29 +153,29 @@ export const TimelineAnalysis = () => {
           </div>
         </div>
 
-        {/* Right 1 Column: Telemetry & Event Inspector */}
+        {/* Right 1 Column: Timeline Event Inspector */}
         <div className="space-y-4">
           <div className="bg-[#FCFBF9] border border-[#D8D2C6] rounded-2xl p-6 shadow-xs relative overflow-hidden">
             <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#C5A77B]/40 to-transparent" />
 
             <div className="flex items-center justify-between pb-3 border-b border-[#D8D2C6]/70 mb-4">
-              <h3 className="font-serif-clean text-base font-bold text-[#172D46]">Event Telemetry Inspector</h3>
+              <h3 className="font-serif-clean text-base font-bold text-[#172D46]">Timeline Event Details</h3>
               <span className="font-mono text-xs text-[#294D6B] font-semibold bg-[#EAF1F7] px-2.5 py-0.5 rounded-full border border-[#294D6B]/30">
                 {activeEvent?.id || 'NONE'}
               </span>
             </div>
 
             {!activeEvent ? (
-              <p className="text-xs text-[#5E7A91] py-4">Select an event from the stream to inspect telemetry metadata.</p>
+              <p className="text-xs text-[#5E7A91] py-4">Select an event to inspect the details returned by the backend.</p>
             ) : (
             <div className="space-y-3.5 text-xs">
               <div>
-                <span className="text-[10px] font-mono text-[#5E7A91] block uppercase font-semibold">Service Agency Lane</span>
+                <span className="text-[10px] font-mono text-[#5E7A91] block uppercase font-semibold">Source Type</span>
                 <span className="font-bold text-[#172D46] mt-0.5 block">{activeEvent?.service}</span>
               </div>
 
               <div>
-                <span className="text-[10px] font-mono text-[#5E7A91] block uppercase font-semibold">Incident Phase Title</span>
+                <span className="text-[10px] font-mono text-[#5E7A91] block uppercase font-semibold">Event Title</span>
                 <span className="text-[#233B54] font-medium mt-0.5 block">{activeEvent?.eventTitle}</span>
               </div>
 
@@ -217,20 +188,16 @@ export const TimelineAnalysis = () => {
 
               <div className="p-3.5 bg-white rounded-xl border border-[#D8D2C6] space-y-2 font-mono text-[11px] shadow-xs">
                 <div className="flex items-center justify-between">
-                  <span className="text-[#5E7A91]">Corrected GPS-UTC:</span>
-                  <span className="text-[#294D6B] font-bold">{activeEvent?.correctedTimestamp}</span>
+                  <span className="text-[#5E7A91]">Time:</span>
+                  <span className="text-[#294D6B] font-bold">{activeEvent?.time || 'Not provided'}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#5E7A91]">Original Logged:</span>
-                  <span className="text-[#172D46]">{activeEvent?.originalTimestamp}</span>
+                  <span className="text-[#5E7A91]">Time precision:</span>
+                  <span className="text-[#172D46]">{activeEvent?.precision || 'Not provided'}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#5E7A91]">Clock Uncertainty:</span>
-                  <span className="text-[#9B2C2C] font-bold">{activeEvent?.clockUncertainty}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-[#5E7A91]">Sync Normalization:</span>
-                  <span className="text-[#294D6B] font-bold">{activeEvent?.syncDelta}</span>
+                  <span className="text-[#5E7A91]">Clock uncertainty:</span>
+                  <span className="text-[#9B2C2C] font-bold">{activeEvent?.clockUncertainty || 'Not provided'}</span>
                 </div>
               </div>
 
@@ -247,10 +214,10 @@ export const TimelineAnalysis = () => {
           <div className="bg-[#FAF6EF] border border-[#C5A77B]/50 rounded-2xl p-5 text-xs text-[#5B4727] shadow-xs space-y-2">
             <div className="flex items-center gap-1.5 text-[#172D46] font-semibold">
               <Info className="w-4 h-4 text-[#C5A77B]" />
-              <span>Clock Uncertainty Methodology</span>
+              <span>Time Metadata Availability</span>
             </div>
             <p className="text-[11px] leading-relaxed">
-              Analog CCTV recorders drift by up to ±90s/month without NTP synchronization. CAD dispatch servers synchronize via GPS master clocks (±0.4s). Eyewitness memory reflects subjective duration scaling under acute trauma shock.
+              No clock-normalization method is provided by the current API. Times are displayed as returned and have not been independently synchronized.
             </p>
           </div>
         </div>

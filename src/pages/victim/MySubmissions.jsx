@@ -1,34 +1,34 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import VictimLayout from '../../components/victim/VictimLayout';
 import { casesApi, statementsApi, reconstructionApi } from '../../api/client';
-import { useToast } from '../../components/victim/Toast';
 import Spinner from '../../components/victim/Spinner';
 import { 
   FileText, 
   Brain, 
-  ChevronDown, 
-  ChevronUp, 
-  CheckCircle2, 
-  XCircle, 
-  Clock, 
-  Lock, 
-  Send 
+  ChevronUp,
+  Clock
 } from 'lucide-react';
 
 function StatementCard({ statement }) {
   const [recons, setRecons] = useState(null);
   const [loadingRecons, setLoadingRecons] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [reconsError, setReconsError] = useState('');
 
   const loadRecons = async () => {
     if (recons !== null) { setExpanded((v) => !v); return; }
     setLoadingRecons(true);
+    setReconsError('');
     try {
       const { data } = await reconstructionApi.getForStatement(statement.id);
+      if (!Array.isArray(data)) {
+        throw new Error('The reconstruction response was not in the expected format.');
+      }
       setRecons(data);
       setExpanded(true);
-    } catch {
-      setRecons([]);
+    } catch (err) {
+      setReconsError(err.response?.data?.detail || err.message || 'Could not load AI reconstructions.');
+      setExpanded(true);
     } finally {
       setLoadingRecons(false);
     }
@@ -67,6 +67,11 @@ function StatementCard({ statement }) {
           >
             {loadingRecons ? (
               <Spinner />
+            ) : reconsError ? (
+              <>
+                <Brain className="w-3.5 h-3.5 text-[#C5A77B]" />
+                <span>Retry AI Reconstruction Lookup</span>
+              </>
             ) : expanded ? (
               <>
                 <ChevronUp className="w-3.5 h-3.5 text-[#8FAFC4]" />
@@ -82,7 +87,13 @@ function StatementCard({ statement }) {
         )}
       </div>
 
-      {expanded && recons !== null && (
+      {expanded && reconsError && (
+        <div role="alert" className="notice notice-rose mt-2 text-xs">
+          {reconsError}
+        </div>
+      )}
+
+      {expanded && !reconsError && recons !== null && (
         <div className="mt-2">
           {recons.length === 0 ? (
             <div className="notice notice-muted text-xs">
@@ -131,33 +142,48 @@ function StatementCard({ statement }) {
 }
 
 export default function MySubmissions() {
-  const toast = useToast();
-  const [cases, setCases] = useState([]);
   const [statementsMap, setStatementsMap] = useState({});
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all');
+  const [loadError, setLoadError] = useState('');
+
+  const loadStatements = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
+    try {
+      const { data: caseList } = await casesApi.list();
+      if (!Array.isArray(caseList)) {
+        throw new Error('The case list response was not in the expected format.');
+      }
+      const results = await Promise.allSettled(
+        caseList.map((c) => statementsApi.getByCase(c.id))
+      );
+      const map = {};
+      let failedCases = 0;
+      results.forEach((result, index) => {
+        if (result.status === 'fulfilled' && Array.isArray(result.value?.data)) {
+          map[caseList[index].id] = result.value.data;
+        } else {
+          failedCases += 1;
+        }
+      });
+      setStatementsMap(map);
+      if (failedCases > 0) {
+        setLoadError(
+          `Could not load statements for ${failedCases} of ${caseList.length} case record${failedCases === 1 ? '' : 's'}.`
+        );
+      }
+    } catch (err) {
+      setStatementsMap({});
+      setLoadError(err.response?.data?.detail || err.message || 'Could not load your statements.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    async function load() {
-      try {
-        const { data: caseList } = await casesApi.list();
-        setCases(caseList);
-        const map = {};
-        for (const c of caseList) {
-          try {
-            const { data } = await statementsApi.getByCase(c.id);
-            map[c.id] = data;
-          } catch { map[c.id] = []; }
-        }
-        setStatementsMap(map);
-      } catch {
-        toast('Could not load your statements.', 'error');
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, []);
+    loadStatements();
+  }, [loadStatements]);
 
   const allStatements = Object.values(statementsMap).flat();
   const drafts = allStatements.filter((s) => s.is_draft);
@@ -176,6 +202,15 @@ export default function MySubmissions() {
       </div>
 
       {/* Filter Tabs */}
+      {loadError && (
+        <div role="alert" className="notice notice-rose mb-4 flex flex-wrap items-center justify-between gap-3">
+          <span>{loadError}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={loadStatements}>
+            Retry
+          </button>
+        </div>
+      )}
+
       <div className="flex items-center gap-2 mb-6">
         {[
           { key: 'all', label: `All Records (${allStatements.length})` },
@@ -207,9 +242,11 @@ export default function MySubmissions() {
           <div className="w-12 h-12 rounded-2xl bg-[#EAF1F7] border border-[#8FAFC4]/50 flex items-center justify-center text-[#294D6B] mx-auto mb-3">
             <FileText className="w-6 h-6 text-[#294D6B]" />
           </div>
-          <div className="empty-title">Nothing on record yet</div>
+          <div className="empty-title">{loadError ? 'Results May Be Incomplete' : 'Nothing on record yet'}</div>
           <p className="empty-desc">
-            {activeTab === 'drafts'
+            {loadError
+              ? 'Some records could not be retrieved. Retry before treating this list as complete.'
+              : activeTab === 'drafts'
               ? "You haven't saved any drafts. Drafts are private and never shared."
               : activeTab === 'submitted'
               ? "You haven't submitted any narratives yet. You can submit when you feel completely ready."

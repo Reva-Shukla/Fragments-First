@@ -1,45 +1,14 @@
-import { useState } from 'react';
 import VictimLayout from '../../components/victim/VictimLayout';
 import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../../components/victim/Toast';
-import client from '../../api/client';
-import Spinner from '../../components/victim/Spinner';
 import { 
   UserCheck, 
   ShieldCheck, 
-  Edit3, 
   Key, 
   Sparkles
 } from 'lucide-react';
 
 export default function PrivacyIdentity() {
   const { user, displayName } = useAuth();
-  const toast = useToast();
-
-  const [editing, setEditing] = useState(false);
-  const [newAlias, setNewAlias] = useState(displayName);
-  const [saving, setSaving] = useState(false);
-
-  const handleSaveAlias = async () => {
-    if (!newAlias.trim()) { toast('Alias cannot be empty.', 'error'); return; }
-    setSaving(true);
-    try {
-      await client.put(`/users/${user.id}`, { full_name: newAlias.trim() });
-      const stored = JSON.parse(localStorage.getItem('ff_user') || '{}');
-      localStorage.setItem('ff_user', JSON.stringify({ ...stored, full_name: newAlias.trim() }));
-      toast('Display alias updated. Sign in again to refresh session.', 'success');
-      setEditing(false);
-    } catch (err) {
-      if (err.response?.status === 405 || err.response?.status === 404) {
-        toast('Alias editing is a client-side prototype in this version.', 'info');
-      } else {
-        toast(err.response?.data?.detail || 'Could not update alias.', 'error');
-      }
-      setEditing(false);
-    } finally {
-      setSaving(false);
-    }
-  };
 
   return (
     <VictimLayout>
@@ -69,48 +38,18 @@ export default function PrivacyIdentity() {
           </div>
         </div>
 
-        {!editing ? (
-          <button
-            id="edit-alias-btn"
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => { setEditing(true); setNewAlias(displayName); }}
-          >
-            <Edit3 className="w-3.5 h-3.5 text-[#8FAFC4]" />
-            <span>Edit Display Alias</span>
-          </button>
-        ) : (
-          <div className="flex items-end gap-3 flex-wrap max-w-md">
-            <div className="form-group flex-1 min-w-[200px] mb-0">
-              <label htmlFor="alias-input" className="form-label">New Display Alias</label>
-              <input
-                id="alias-input"
-                type="text"
-                className="form-input text-xs"
-                value={newAlias}
-                onChange={(e) => setNewAlias(e.target.value)}
-                maxLength={50}
-              />
-            </div>
-            <button
-              id="save-alias-btn"
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={handleSaveAlias}
-              disabled={saving}
-            >
-              {saving ? <Spinner /> : 'Save Alias'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => setEditing(false)}
-              disabled={saving}
-            >
-              Cancel
-            </button>
-          </div>
-        )}
+        <button
+          id="edit-alias-btn"
+          type="button"
+          className="btn btn-ghost btn-sm"
+          disabled
+          title="Profile editing is not supported by the current API."
+        >
+          <span>Edit Display Alias (Unavailable)</span>
+        </button>
+        <p className="form-hint mt-2">
+          Profile editing is not available in this version. Your current account name is shown above.
+        </p>
       </div>
 
       {/* Account Details */}

@@ -12,19 +12,9 @@ import {
 import '@xyflow/react/dist/style.css';
 
 import { 
-  PhoneCall, 
-  ShieldAlert, 
-  Cpu, 
-  Video, 
-  Ambulance, 
-  Building2, 
+  FileText,
   Network, 
-  Info, 
-  CheckCircle2, 
-  AlertTriangle,
-  ExternalLink,
-  ChevronRight,
-  Maximize2
+  Info
 } from 'lucide-react';
 import { useCase } from '../context/CaseContext';
 import { EthicalNoticeBanner } from '../components/common/EthicalNoticeBanner';
@@ -33,13 +23,7 @@ import { EthicalNoticeBanner } from '../components/common/EthicalNoticeBanner';
 const ServiceNode = ({ data, selected }) => {
   const getIcon = () => {
     switch (data.agencyType) {
-      case 'Helpline / Dispatch': return <PhoneCall className="w-3.5 h-3.5" />;
-      case 'Law Enforcement': return <ShieldAlert className="w-3.5 h-3.5" />;
-      case 'Transit System IoT': return <Cpu className="w-3.5 h-3.5" />;
-      case 'Visual Evidence': return <Video className="w-3.5 h-3.5" />;
-      case 'Medical First Response': return <Ambulance className="w-3.5 h-3.5" />;
-      case 'Trauma Receiving Facility': return <Building2 className="w-3.5 h-3.5" />;
-      default: return <Cpu className="w-3.5 h-3.5" />;
+      default: return <FileText className="w-3.5 h-3.5" />;
     }
   };
 
@@ -121,23 +105,23 @@ export const ServiceCorrelation = () => {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">Cross-Service Incident Correlation Graph</h1>
+            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">Linked Record Graph</h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#EAF1F7] border border-[#294D6B]/30 text-[#294D6B] font-mono text-[10px] font-semibold">
               REACT FLOW TOPOLOGY
             </span>
           </div>
           <p className="text-xs text-[#5E7A91] mt-1">
-            Case Ref: <span className="text-[#294D6B] font-mono font-medium">{currentCase.id}</span> • Interactive topology of linked multi-agency records and correlation justifications
+            Case Ref: <span className="text-[#294D6B] font-mono font-medium">{currentCase.id}</span> • Displays record links returned by the backend; links do not establish causation.
           </p>
         </div>
 
         {/* Legend */}
         <div className="flex items-center gap-3 text-[11px] font-mono text-[#5E7A91] bg-white border border-[#D8D2C6] px-3.5 py-1.5 rounded-xl shadow-xs">
           <span className="flex items-center gap-1.5 text-[#294D6B] font-semibold">
-            <span className="w-3 h-0.5 bg-[#294D6B] inline-block" /> Steel Blue High Sync
+          <span className="w-3 h-0.5 bg-[#294D6B] inline-block" /> Saved record link
           </span>
           <span className="flex items-center gap-1.5 text-[#C5A77B] font-semibold">
-            <span className="w-3 h-0.5 border-t border-dashed border-[#C5A77B] inline-block" /> Antique Gold Drift
+          <span className="w-3 h-0.5 border-t border-dashed border-[#C5A77B] inline-block" /> No independent causal finding
           </span>
         </div>
       </div>
@@ -172,7 +156,7 @@ export const ServiceCorrelation = () => {
           </ReactFlow>
 
           <div className="absolute top-3 left-3 px-3 py-1.5 rounded-xl bg-white/90 backdrop-blur-xl border border-[#D8D2C6] text-[10px] font-mono text-[#294D6B] font-semibold pointer-events-none shadow-xs">
-            DRAG NODES OR CLICK EDGES TO INSPECT CAUSAL LINKS
+            CLICK RECORDS OR LINKS TO INSPECT AVAILABLE DETAILS
           </div>
         </div>
 
@@ -197,7 +181,7 @@ export const ServiceCorrelation = () => {
                     </div>
 
                     <div>
-                      <span className="text-[10px] font-mono text-[#5E7A91] uppercase block mb-1 font-semibold">Telemetry Record</span>
+                      <span className="text-[10px] font-mono text-[#5E7A91] uppercase block mb-1 font-semibold">Record Details</span>
                       <p className="text-[#233B54] leading-relaxed bg-white p-3 rounded-xl border border-[#D8D2C6] font-reading shadow-xs">
                         {selectedEntity.data.details}
                       </p>
@@ -210,33 +194,33 @@ export const ServiceCorrelation = () => {
                       </div>
                       <div className="flex items-center justify-between">
                         <span className="text-[#5E7A91]">Status:</span>
-                        <span className="text-[#294D6B] font-bold">{selectedEntity.data.status}</span>
+                        <span className="text-[#294D6B] font-bold">{selectedEntity.data.status || 'Not provided'}</span>
                       </div>
                     </div>
                   </>
                 ) : (
                   <>
                     <div className="p-3.5 bg-white rounded-xl border border-[#D8D2C6] shadow-xs">
-                      <span className="text-[10px] font-mono text-[#C5A77B] uppercase block font-semibold">CORRELATION BRIDGE</span>
+                      <span className="text-[10px] font-mono text-[#C5A77B] uppercase block font-semibold">Saved Record Link</span>
                       <h4 className="text-xs font-bold text-[#172D46] mt-0.5">{selectedEntity.label}</h4>
                       <div className="text-[10px] text-[#5E7A91] font-mono mt-1">Edge: <span className="text-[#294D6B]">{selectedEntity.id}</span></div>
                     </div>
 
                     <div>
-                      <span className="text-[10px] font-mono text-[#5E7A91] uppercase block mb-1 font-semibold">Correlation Justification</span>
+                      <span className="text-[10px] font-mono text-[#5E7A91] uppercase block mb-1 font-semibold">Verification Explanation</span>
                       <p className="text-[#233B54] leading-relaxed bg-white p-3 rounded-xl border border-[#D8D2C6] font-reading shadow-xs">
-                        {selectedEntity.data.correlationReason}
+                        {selectedEntity.data.correlationReason || 'No explanation provided.'}
                       </p>
                     </div>
 
                     <div className="p-3 bg-white border border-[#D8D2C6] rounded-xl space-y-1.5 font-mono text-[11px] shadow-xs">
                       <div className="flex items-center justify-between">
                         <span className="text-[#5E7A91]">Confidence Score:</span>
-                        <span className="text-[#294D6B] font-bold">{selectedEntity.data.confidence}</span>
+                        <span className="text-[#294D6B] font-bold">Not provided</span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span className="text-[#5E7A91]">Uncertainty Risk:</span>
-                        <span className="text-[#C5A77B] font-bold">{selectedEntity.data.uncertainty}</span>
+                        <span className="text-[#5E7A91]">Causal determination:</span>
+                        <span className="text-[#C5A77B] font-bold">Not provided</span>
                       </div>
                     </div>
                   </>
@@ -245,13 +229,13 @@ export const ServiceCorrelation = () => {
             ) : (
               <div className="py-12 text-center text-xs text-[#5E7A91] space-y-2">
                 <Info className="w-6 h-6 text-[#8FAFC4] mx-auto" />
-                <p>Click any agency node or edge in the graph to view technical correlation rationale and confidence metrics.</p>
+                <p>Click a record or saved link to inspect the details available from the backend.</p>
               </div>
             )}
           </div>
 
           <div className="mt-4 pt-3 border-t border-[#D8D2C6]/70 text-[10px] text-[#5E7A91] font-mono font-medium">
-            MULTI-AGENCY BRIDGE PROTOCOL • IEEE 1588 PTP
+            Record links shown only when provided by the backend.
           </div>
         </div>
       </div>

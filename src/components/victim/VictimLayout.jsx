@@ -1,18 +1,20 @@
-import { useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { 
-  Home, 
-  PenTool, 
-  FileCheck2, 
-  ShieldCheck, 
-  Receipt, 
-  UserCheck, 
-  HelpCircle, 
-  LogOut, 
+import { SidebarBrandHeader, SidebarDecorativeFooter } from '../layout/SidebarChrome';
+import KintsugiHeartEmblem from '../landing/KintsugiHeartEmblem';
+import {
+  Home,
+  PenTool,
+  FileCheck2,
+  ShieldCheck,
+  Receipt,
+  UserCheck,
+  HelpCircle,
+  LogOut,
   Menu,
-  Heart,
-  Sparkles
+  X,
+  Sparkles,
 } from 'lucide-react';
 
 const NAV_BASE_ITEMS = [
@@ -41,80 +43,88 @@ export default function VictimLayout({ children }) {
     altPath: `${isPatientPrefix ? '/victim' : '/patient'}${item.subpath}`,
   }));
 
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sidebarOpen]);
+
   const handleLogout = async () => {
     await logout();
     navigate('/');
   };
 
+  const patientSessionSlot = (
+    <div className="ff-sidebar-patient-session">
+      <span className="ff-sidebar-alias-dot" aria-hidden="true" />
+      <span className="ff-sidebar-alias-name" title={displayName || 'Private Patient Account'}>
+        {displayName || 'Private Patient Account'}
+      </span>
+      {isDemoSession && <span className="ff-sidebar-demo-pill">Demo</span>}
+    </div>
+  );
+
   const sidebar = (
-    <nav className={`victim-sidebar${sidebarOpen ? ' open' : ''}`} aria-label="Main navigation">
-      {/* Brand Header */}
-      <div className="sidebar-brand">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#294D6B] to-[#172D46] border border-[#C5A77B]/60 flex items-center justify-center text-[#C5A77B] shadow-sm">
-            <Heart className="w-4 h-4 stroke-[2]" />
-          </div>
-          <div>
-            <div className="sidebar-brand-name">Fragments First</div>
-            <div className="sidebar-brand-tagline">Medico-Legal Care Navigation</div>
-          </div>
-        </div>
-      </div>
+    <aside
+      id="victim-sidebar-nav"
+      className={`ff-sidebar ff-sidebar-patient victim-sidebar${sidebarOpen ? ' open' : ''}`}
+      aria-label="Patient workspace navigation"
+    >
+      <SidebarBrandHeader
+        subtitle="Patient Space"
+        homeTo={`${basePrefix}/dashboard`}
+        onNavigate={() => setSidebarOpen(false)}
+        showCloseButton={sidebarOpen}
+        onCloseMobile={() => setSidebarOpen(false)}
+        badgeSlot={patientSessionSlot}
+      />
 
-      {/* User Session Info */}
-      <div className="sidebar-user">
-        <div className="flex items-center gap-2 mb-1">
-          <div className="w-2 h-2 rounded-full bg-[#C5A77B] animate-pulse" />
-          <div className="sidebar-username">{displayName || 'Private Patient Account'}</div>
-        </div>
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#294D6B]/50 border border-[#C5A77B]/40">
-          <span className="sidebar-role-badge">Protected Patient Space</span>
-        </div>
-      </div>
-
-      {/* Navigation Items */}
-      <div className="sidebar-nav">
+      {/* Independent Scrollable Navigation */}
+      <nav className="ff-sidebar-nav custom-nav-scrollbar" aria-label="Patient sections">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const isActive = location.pathname === item.path || location.pathname === item.altPath;
+          const isActive =
+            location.pathname === item.path || location.pathname === item.altPath;
           return (
             <NavLink
               key={item.subpath}
               to={item.path}
-              className={`sidebar-nav-item${isActive ? ' active' : ''}`}
+              className={`ff-sidebar-pill${isActive ? ' active' : ''}`}
               onClick={() => setSidebarOpen(false)}
             >
-              <Icon className="w-4 h-4 shrink-0 text-[#C5A77B]" />
-              <span>{item.label}</span>
+              <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+              <span className="ff-sidebar-pill-label">{item.label}</span>
             </NavLink>
           );
         })}
-      </div>
+      </nav>
 
-      {/* Sidebar Footer with Sign Out */}
-      <div className="sidebar-footer">
+      {/* Unobstructed Sign Out Control */}
+      <div className="ff-sidebar-actions-bar">
         <button
+          type="button"
           id="sidebar-logout-btn"
-          className="btn btn-sm"
-          style={{
-            width: '100%',
-            justifyContent: 'flex-start',
-            backgroundColor: 'rgba(255, 255, 255, 0.08)',
-            color: '#FCFBF9',
-            borderColor: 'rgba(143, 175, 196, 0.35)',
-          }}
+          className="ff-sidebar-logout"
           onClick={handleLogout}
         >
-          <LogOut className="w-4 h-4 text-[#8FAFC4]" />
-          <span>Sign Out Safely</span>
+          <LogOut className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+          <span className="ff-sidebar-pill-label">Sign Out Safely</span>
         </button>
       </div>
-    </nav>
+
+      {/* Bottom Cursive Quote, Arc Flourish & Layered Waves */}
+      <SidebarDecorativeFooter
+        quoteLines={['Every fragment', 'deserves to be', 'heard.']}
+      />
+    </aside>
   );
 
   return (
     <div className="victim-layout">
-      {/* Mobile overlay */}
+      {/* Mobile Drawer Scrim */}
       <div
         className={`sidebar-overlay${sidebarOpen ? ' visible' : ''}`}
         onClick={() => setSidebarOpen(false)}
@@ -123,37 +133,47 @@ export default function VictimLayout({ children }) {
 
       {sidebar}
 
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+      <div className="victim-content-column">
         {/* Mobile Header */}
         <header className="mobile-header">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-lg bg-[#294D6B] border border-[#C5A77B]/60 flex items-center justify-center text-[#C5A77B]">
-              <Heart className="w-3.5 h-3.5" />
-            </div>
-            <span className="font-brand text-sm font-semibold text-white">Fragments First</span>
-          </div>
+          <Link to={`${basePrefix}/dashboard`} className="mobile-brand-link">
+            <KintsugiHeartEmblem staticEmblem outlineSilhouette size="sm" />
+            <span className="font-brand text-base font-semibold text-[#FCFBF9]">
+              Fragments First
+            </span>
+          </Link>
           <button
+            type="button"
             id="mobile-menu-btn"
-            className="mobile-menu-btn p-1"
+            className="mobile-menu-btn"
             onClick={() => setSidebarOpen((v) => !v)}
-            aria-label="Open navigation menu"
+            aria-label={sidebarOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={sidebarOpen}
+            aria-controls="victim-sidebar-nav"
           >
-            <Menu className="w-5 h-5 text-white" />
+            {sidebarOpen ? (
+              <X className="w-5 h-5 text-[#FCFBF9]" aria-hidden="true" />
+            ) : (
+              <Menu className="w-5 h-5 text-[#FCFBF9]" aria-hidden="true" />
+            )}
           </button>
         </header>
 
-        {/* Ambient background glow accents matching Authority AppLayout */}
-        <div className="fixed top-[-10%] left-[-5%] w-[45vw] h-[45vw] rounded-full bg-gradient-to-br from-[#C5A77B]/10 via-transparent to-transparent blur-[140px] pointer-events-none z-0" />
-        <div className="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-gradient-to-tl from-[#294D6B]/10 via-transparent to-transparent blur-[150px] pointer-events-none z-0" />
+        {/* Restrained Ambient Lighting */}
+        <div
+          className="fixed top-[-10%] left-[-5%] w-[45vw] h-[45vw] rounded-full bg-gradient-to-br from-[#C5A77B]/10 via-transparent to-transparent blur-[140px] pointer-events-none z-0"
+          aria-hidden="true"
+        />
+        <div
+          className="fixed bottom-[-10%] right-[-5%] w-[45vw] h-[45vw] rounded-full bg-gradient-to-tl from-[#294D6B]/10 via-transparent to-transparent blur-[150px] pointer-events-none z-0"
+          aria-hidden="true"
+        />
 
-        {/* Main Content Area */}
-        <main className="victim-main page-enter relative z-10">
+        {/* Main Workspace Canvas */}
+        <main className="victim-main relative z-10">
           {isDemoSession && (
-            <div
-              id="patient-demo-banner"
-              className="mb-5 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FAF6EF] border border-[#C5A77B]/60 text-[11px] font-mono font-medium text-[#8E6E3C] shadow-2xs"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#C5A77B] shrink-0" />
+            <div id="patient-demo-banner" className="victim-demo-banner">
+              <Sparkles className="w-3.5 h-3.5 text-[#805C30] shrink-0" aria-hidden="true" />
               <span>Demo Environment — Fictional Data</span>
             </div>
           )}

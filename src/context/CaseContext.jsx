@@ -20,18 +20,18 @@ const EMPTY_CASE = {
   title: 'No Case Selected',
   description: '',
   summary: 'No active case selected.',
-  incidentType: 'Clinical-Legal Incident Intake',
-  jurisdiction: 'Regional Healthcare & Legal Jurisdiction',
+  incidentType: 'Not provided',
+  jurisdiction: 'Not provided',
   leadInvestigator: 'Unassigned',
   assignedTeam: [],
-  dateOccurred: new Date().toISOString(),
-  dateIntake: new Date().toISOString(),
-  status: 'Pending Review',
-  rawStatus: 'open',
-  clearanceLevel: 'RESTRICTED // PROFESSIONAL USE ONLY',
-  priority: 'MEDIUM',
-  victimId: 'VIC-NONE',
-  victimPseudonym: 'Unspecified',
+  dateOccurred: null,
+  dateIntake: null,
+  status: 'Not provided',
+  rawStatus: null,
+  clearanceLevel: 'Not specified',
+  priority: 'Not provided',
+  victimId: 'Not provided',
+  victimPseudonym: 'Not provided',
   statements: {
     raw: '',
     aiReconstructed: '',
@@ -39,8 +39,6 @@ const EMPTY_CASE = {
     victimApprovalMetadata: {
       isApproved: false,
       approvedTimestamp: null,
-      digitalSignature: 'NONE',
-      verifiedMethod: 'None',
     },
     versionHistory: [],
     phraseAnalysis: [],
@@ -50,9 +48,9 @@ const EMPTY_CASE = {
   timeline: [],
   rootCauses: [],
   correlationData: { nodes: [], edges: [] },
-  patientConsentGranted: true,
-  patientConsentRevoked: false,
-  patientConsentScope: 'all_submitted',
+  patientConsentGranted: null,
+  patientConsentRevoked: null,
+  patientConsentScope: null,
   patientConsentExpiresAt: null,
 };
 
@@ -71,16 +69,16 @@ function normalizeCase(c) {
     'Pending Review': 'Pending Review',
     Completed: 'Completed',
   };
-  const normalizedStatus = statusMap[c.status] || c.status || 'Active Investigation';
+  const normalizedStatus = statusMap[c.status] || c.status || 'Not provided';
 
   const victimPseudonym =
     c.victim?.username ||
     c.victim?.full_name ||
-    (c.victim_id ? `Patient-${c.victim_id}` : 'Protected Patient');
+    'Not provided';
   const victimDisplayId = c.victim_id ? `VIC-${c.victim_id}` : 'VIC-PROTECTED';
   const leadInvestigator =
     c.investigator?.full_name ||
-    (c.investigator_id ? `Investigator #${c.investigator_id}` : 'Assigned Professional');
+    (c.investigator_id ? `Investigator #${c.investigator_id}` : 'Unassigned');
 
   return {
     ...c,
@@ -88,17 +86,17 @@ function normalizeCase(c) {
     displayId,
     title: c.title || 'Untitled Docket',
     description: c.description || '',
-    summary: c.description || 'Patient-authorized clinical-legal record intake.',
-    incidentType: c.incidentType || 'Clinical-Legal Incident Intake',
-    jurisdiction: c.jurisdiction || 'Regional Healthcare & Legal Jurisdiction',
+    summary: c.description || 'No description provided.',
+    incidentType: c.incidentType || 'Not provided',
+    jurisdiction: c.jurisdiction || 'Not provided',
     leadInvestigator,
     assignedTeam: c.assignedTeam || [leadInvestigator],
-    dateOccurred: c.dateOccurred || c.created_at,
-    dateIntake: c.dateIntake || c.created_at,
+    dateOccurred: c.dateOccurred || c.created_at || null,
+    dateIntake: c.dateIntake || c.created_at || null,
     status: normalizedStatus,
     rawStatus: c.status,
-    clearanceLevel: c.clearanceLevel || 'RESTRICTED // PROFESSIONAL USE ONLY',
-    priority: c.priority || 'HIGH',
+    clearanceLevel: c.clearanceLevel || 'Not specified',
+    priority: c.priority || 'Not provided',
     victimId: victimDisplayId,
     victimPseudonym,
     statements: c.statements || {
@@ -108,8 +106,6 @@ function normalizeCase(c) {
       victimApprovalMetadata: {
         isApproved: false,
         approvedTimestamp: null,
-        digitalSignature: 'PENDING',
-        verifiedMethod: 'None',
       },
       versionHistory: [],
       phraseAnalysis: [],
@@ -119,9 +115,9 @@ function normalizeCase(c) {
     timeline: c.timeline || [],
     rootCauses: c.rootCauses || [],
     correlationData: c.correlationData || { nodes: [], edges: [] },
-    patientConsentGranted: c.patient_consent_granted ?? true,
-    patientConsentRevoked: c.patient_consent_revoked ?? false,
-    patientConsentScope: c.patient_consent_scope || 'all_submitted',
+    patientConsentGranted: c.patient_consent_granted ?? null,
+    patientConsentRevoked: c.patient_consent_revoked ?? null,
+    patientConsentScope: c.patient_consent_scope || null,
     patientConsentExpiresAt: c.patient_consent_expires_at || null,
   };
 }
@@ -133,7 +129,9 @@ export const CaseProvider = ({ children }) => {
   const [currentCaseId, setCurrentCaseId] = useState(null);
   const currentCaseIdRef = useRef(null);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [auditLogsError, setAuditLogsError] = useState(null);
   const [dashboardStats, setDashboardStats] = useState(null);
+  const [dashboardStatsError, setDashboardStatsError] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -171,11 +169,8 @@ export const CaseProvider = ({ children }) => {
             phraseAnalysis.push({
               id: `unc-${i}`,
               type: 'unclear',
-              status: 'PRESERVED FOR REVIEW',
+              status: 'UNCLEAR PORTION',
               original: textVal,
-              reconstructed: latestRecon.reconstructed_statement
-                ? 'Preserved with explicit uncertainty boundary in AI chronology'
-                : 'Awaiting reconstruction',
               explanation: 'Flagged as unclear portion in patient narrative.',
             });
           });
@@ -184,9 +179,8 @@ export const CaseProvider = ({ children }) => {
             phraseAnalysis.push({
               id: `mis-${i}`,
               type: 'missing',
-              status: 'GAP DOCUMENTED',
+              status: 'MISSING INFORMATION',
               original: textVal,
-              reconstructed: 'Not fabricated — awaiting corroborating records',
               explanation: 'Preserved information gap without automated assumptions.',
             });
           });
@@ -195,9 +189,8 @@ export const CaseProvider = ({ children }) => {
             phraseAnalysis.push({
               id: `uncert-${i}`,
               type: 'unclear',
-              status: 'UNCERTAINTY RETAINED',
+              status: 'PRESERVED UNCERTAINTY',
               original: textVal,
-              reconstructed: 'Retained explicitly in patient-reviewed narrative',
               explanation: 'Preserved subjective uncertainty in recall.',
             });
           });
@@ -209,34 +202,21 @@ export const CaseProvider = ({ children }) => {
           raw: latestStmt.original_text || '',
           rawCreatedAt: latestStmt.created_at || baseCase.created_at,
           aiReconstructed: latestRecon?.reconstructed_statement || '',
-          aiSource: latestRecon?.ai_source || 'demo',
+          aiSource: latestRecon?.ai_source || null,
           victimApproved: isApproved
             ? latestRecon?.reconstructed_statement || latestStmt.original_text
             : '',
           victimApprovalMetadata: {
             isApproved,
             approvedTimestamp: latestRecon?.approved_at || null,
-            digitalSignature: isApproved ? `SIG-CASE-${caseId}-SHA256` : 'PENDING REVIEW',
-            verifiedMethod: isApproved
-              ? 'Patient Concurrence Verified'
-              : 'Pending Patient Concurrence',
           },
           versionHistory: stmtsList.map((s) => ({
             version: `v${s.version}.0`,
             author: s.is_draft ? 'Patient Draft' : 'Patient Submitted Narrative',
-            date: s.created_at ? new Date(s.created_at).toLocaleString() : 'Recorded',
+            date: s.created_at ? new Date(s.created_at).toLocaleString() : 'Not provided',
             notes: s.is_draft ? 'Draft record in progress' : 'Patient-submitted official narrative',
           })),
-          phraseAnalysis: phraseAnalysis.length > 0 ? phraseAnalysis : [
-            {
-              id: 'empty-1',
-              type: 'unclear',
-              status: 'VERIFIED',
-              original: 'No phrases flagged for review',
-              reconstructed: 'Narrative aligned with available records',
-              explanation: 'All statements evaluated without flagged syntax ambiguities.',
-            },
-          ],
+          phraseAnalysis,
         };
       }
 
@@ -260,52 +240,35 @@ export const CaseProvider = ({ children }) => {
           .filter((v) => Array.isArray(v.evidence_ids) && v.evidence_ids.includes(ev.id))
           .map((v) => `CLM-${String(v.claim_id).padStart(2, '0')}`);
 
-        const createdDate = ev.created_at ? new Date(ev.created_at).toLocaleString() : 'Logged';
+        const createdDate = ev.created_at ? new Date(ev.created_at).toLocaleString() : 'Not provided';
         return {
           id: `EVD-${String(ev.id).padStart(4, '0')}`,
           rawId: ev.id,
           title: ev.title || ev.filename || 'Supporting Document',
-          source: ev.metadata_json?.source || 'Authorized Upload / Intake',
-          sourceType:
-            ev.file_type === 'pdf'
-              ? 'Hospital ER Record'
-              : ev.file_type === 'json'
-              ? 'Sensor & Telemetry Log'
-              : ev.file_type === 'txt'
-              ? 'Emergency Audio & Telemetry'
-              : 'Supporting Record',
+          source: ev.metadata_json?.source || 'Not provided',
+          sourceType: ev.metadata_json?.source_type || ev.file_type || 'Not provided',
           summary: ev.extracted_text
             ? ev.extracted_text.slice(0, 220) + (ev.extracted_text.length > 220 ? '...' : '')
-            : 'Supporting documentary evidence.',
+            : 'No extracted text available.',
           extractedText: ev.extracted_text || '',
-          custodyOfficer: 'Authorized Professional',
-          fileType: ev.file_type || 'txt',
-          fileSize: ev.file_size ? `${Math.max(1, Math.round(ev.file_size / 1024))} KB` : 'N/A',
+          custodyOfficer: ev.metadata_json?.custody_officer || 'Not provided',
+          fileType: ev.file_type || 'Not provided',
+          fileSize: ev.file_size ? `${Math.max(1, Math.round(ev.file_size / 1024))} KB` : 'Not provided',
           timestamp: createdDate,
           createdAt: ev.created_at,
-          clockDrift: '±0.2s (GPS-UTC)',
-          hash: ev.metadata_json?.sha256 || `SHA256-EVD-${String(ev.id).padStart(4, '0')}-SEALED`,
+          clockDrift: ev.metadata_json?.clock_drift || null,
+          hash: ev.metadata_json?.sha256 || null,
           linkedClaims: linkedClaimIds,
-          chainOfCustody: [
-            {
-              action: 'Evidence Ingested & SHA-256 Sealed',
-              actor: ev.metadata_json?.source || 'Authorized Professional',
-              date: createdDate,
-            },
-          ],
+          chainOfCustody: Array.isArray(ev.metadata_json?.chain_of_custody)
+            ? ev.metadata_json.chain_of_custody
+            : [],
           downloadUrl: evidenceApi.downloadUrl(ev.id),
         };
       });
 
       updated.claims = rawClaims.map((cl) => {
         const ver = verificationsByClaim[cl.id];
-        const normStatus = (ver?.status || 'UNVERIFIED').toUpperCase();
-        const confidenceMap = {
-          SUPPORTED: 0.94,
-          'PARTIALLY SUPPORTED': 0.72,
-          CONTRADICTED: 0.85,
-          UNVERIFIED: 0.45,
-        };
+        const normStatus = ver?.status ? ver.status.toUpperCase() : 'NOT_EVALUATED';
         const corroboratingIds = (ver?.evidence_ids || []).map(
           (eid) => `EVD-${String(eid).padStart(4, '0')}`
         );
@@ -322,8 +285,10 @@ export const CaseProvider = ({ children }) => {
               ? 'Temporal Anchor'
               : 'Observation',
           status: normStatus,
-          confidence: confidenceMap[normStatus] ?? 0.65,
-          explanation: ver?.explanation || 'Awaiting corroboration review.',
+          confidence: ver?.confidence ?? null,
+          explanation: ver?.explanation || null,
+          reviewerNotes: ver?.reviewer_notes || null,
+          isReviewed: ver?.is_reviewed ?? null,
           missingInformation: (ver?.limitations || []).join('; ') || cl.uncertainty_notes || '',
           supportingEvidenceIds: ver?.evidence_ids || [],
           corroboratingEvidenceIds: corroboratingIds,
@@ -331,6 +296,7 @@ export const CaseProvider = ({ children }) => {
           people: cl.people || [],
           locations: cl.locations || [],
           times: cl.times || [],
+          humanReviewRequired: ver?.human_review_required ?? null,
         };
       });
 
@@ -342,49 +308,36 @@ export const CaseProvider = ({ children }) => {
           ev.date_time_str ||
           (ev.timestamp
             ? new Date(ev.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            : 'TBD');
-        const serviceLabel =
-          ev.source_type === 'statement'
-            ? 'Patient Report'
-            : ev.source_type === 'claim'
-            ? 'Claim Anchor'
-            : 'Evidence Record';
+            : 'Not provided');
+        const serviceLabel = ev.source_type || 'Not provided';
         return {
           id: `EVT-${String(ev.id).padStart(3, '0')}`,
           rawId: ev.id,
           time: timeStr,
-          correctedTimestamp: timeStr,
+          correctedTimestamp: null,
           originalTimestamp: timeStr,
           service: serviceLabel,
-          eventTitle:
-            ev.source_type === 'statement'
-              ? 'Patient Narrative Milestone'
-              : ev.source_type === 'claim'
-              ? 'Corroborated Claim Event'
-              : 'Telemetry / Supporting Record',
+          eventTitle: 'Timeline entry',
           event: ev.description,
           description: ev.description,
           sourceRef: `Event #${ev.id}`,
           evidenceRef: ev.source_id
             ? `${(ev.source_type || 'record').toUpperCase()} #${ev.source_id}`
             : `Event #${ev.id}`,
-          clockUncertainty: ev.is_uncertain ? 'Approximate recall window' : '±1.0 sec (Telemetry synced)',
-          syncDelta: ev.time_precision === 'exact' ? 'GPS-UTC Synchronized' : 'Relative sequence',
-          verified: !ev.is_uncertain,
-          precision: ev.time_precision || 'approximate',
+          clockUncertainty: ev.is_uncertain ? 'Approximate' : 'Not provided',
+          syncDelta: null,
+          verified: ev.is_verified ?? null,
+          precision: ev.time_precision || 'Not provided',
         };
       });
 
       // 5. Fetch Investigative Hypotheses (Root Cause Analysis)
       const invResp = await investigationsApi.getByCase(caseId).catch(() => ({ data: { hypotheses: [] } }));
       const rawHypotheses = invResp.data?.hypotheses || [];
-      updated.rootCauses = rawHypotheses.map((h, idx) => ({
+      updated.rootCauses = rawHypotheses.map((h) => ({
         id: h.id,
-        rank: idx + 1,
-        title: h.label || `Investigative Hypothesis #${idx + 1}`,
-        category: 'Corroborated Pattern',
-        probabilityScore: Math.max(45, 92 - idx * 22),
-        confidenceLevel: idx === 0 ? 'PRIMARY WORKING HYPOTHESIS' : 'ALTERNATIVE HYPOTHESIS',
+        title: h.label || h.hypothesis_text || 'Untitled hypothesis',
+        category: h.category || 'Not provided',
         supportingEvidence: (h.supporting_evidence_ids || []).map((eid) => {
           const evMatch = updated.evidence.find((e) => e.rawId === eid);
           return evMatch ? `${evMatch.id}: ${evMatch.title}` : `Evidence Record #${eid}`;
@@ -395,30 +348,32 @@ export const CaseProvider = ({ children }) => {
         }),
         missingInformation: h.missing_information || [],
         uncertaintyRating:
-          (h.assumptions || []).length > 0 ? h.assumptions[0] : 'Preserved uncertainty',
+          (h.assumptions || []).length > 0 ? h.assumptions[0] : 'Not provided',
         sourceReferences: (h.supporting_evidence_ids || []).map(
           (eid) => `EVD-${String(eid).padStart(4, '0')}`
         ),
         hypothesisText: h.hypothesis_text,
       }));
 
-      // 6. Build React Flow Correlation Graph from DB Records
+      // 6. Build React Flow graph from explicitly linked records
       const nodes = [];
       const edges = [];
-      nodes.push({
-        id: 'patient-narrative',
-        type: 'serviceNode',
-        position: { x: 40, y: 120 },
-        data: {
-          agency: updated.victimPseudonym || 'Patient Narrative',
-          agencyType: 'Helpline / Dispatch',
-          eventId: `CASE-${caseId}`,
-          timestamp: updated.statements?.rawCreatedAt
-            ? new Date(updated.statements.rawCreatedAt).toLocaleDateString()
-            : 'Intake',
-          details: updated.statements?.aiReconstructed || updated.statements?.raw || updated.title,
-        },
-      });
+      if (updated.statements?.raw || updated.statements?.aiReconstructed) {
+        nodes.push({
+          id: 'patient-narrative',
+          type: 'serviceNode',
+          position: { x: 40, y: 120 },
+          data: {
+            agency: 'Patient Statement',
+            agencyType: 'Supporting Record',
+            eventId: updated.statements.rawCreatedAt || 'Not provided',
+            timestamp: updated.statements.rawCreatedAt
+              ? new Date(updated.statements.rawCreatedAt).toLocaleDateString()
+              : 'Not provided',
+            details: updated.statements.aiReconstructed || updated.statements.raw,
+          },
+        });
+      }
       updated.evidence.forEach((ev, idx) => {
         const nodeId = `ev-${ev.rawId}`;
         nodes.push({
@@ -427,18 +382,11 @@ export const CaseProvider = ({ children }) => {
           position: { x: 350, y: 40 + idx * 165 },
           data: {
             agency: ev.title,
-            agencyType: ev.sourceType === 'Hospital ER Record' ? 'Trauma Receiving Facility' : 'Transit System IoT',
+            agencyType: 'Supporting Record',
             eventId: ev.id,
-            timestamp: ev.createdAt ? new Date(ev.createdAt).toLocaleDateString() : 'Logged',
+            timestamp: ev.createdAt ? new Date(ev.createdAt).toLocaleDateString() : 'Not provided',
             details: ev.summary,
           },
-        });
-        edges.push({
-          id: `e-pat-${nodeId}`,
-          source: 'patient-narrative',
-          target: nodeId,
-          label: 'Corroborates',
-          animated: true,
         });
       });
       updated.claims.forEach((cl, idx) => {
@@ -448,20 +396,25 @@ export const CaseProvider = ({ children }) => {
           type: 'serviceNode',
           position: { x: 680, y: 20 + idx * 145 },
           data: {
-            agency: `${cl.id} (${cl.status})`,
-            agencyType: 'Law Enforcement',
-            eventId: cl.status,
-            timestamp: cl.times?.[0] || 'Anchor',
+            agency: cl.id,
+            agencyType: 'Claim',
+            eventId: cl.id,
+            timestamp: cl.times?.[0] || 'Not provided',
             details: cl.claimText,
           },
         });
-        const targetEvId = cl.supportingEvidenceIds?.[0];
-        const sourceId = targetEvId ? `ev-${targetEvId}` : 'patient-narrative';
-        edges.push({
-          id: `e-${sourceId}-${claimNodeId}`,
-          source: sourceId,
-          target: claimNodeId,
-          label: cl.status,
+        const verification = verificationsByClaim[cl.rawId];
+        (verification?.evidence_ids || []).forEach((evidenceId) => {
+          if (!updated.evidence.some((ev) => ev.rawId === evidenceId)) return;
+          edges.push({
+            id: `e-ev-${evidenceId}-${claimNodeId}`,
+            source: `ev-${evidenceId}`,
+            target: claimNodeId,
+            label: verification.status || 'Linked',
+            data: {
+              correlationReason: verification.explanation || null,
+            },
+          });
         });
       });
       updated.correlationData = { nodes, edges };
@@ -508,41 +461,40 @@ export const CaseProvider = ({ children }) => {
   // Fetch real audit logs (professionals/admins only)
   const fetchAuditLogs = useCallback(async () => {
     if (!currentUser || currentUser.role === 'victim') return;
+    setAuditLogsError(null);
     try {
       const resp = await auditLogsApi.list();
-      const rawLogs = resp.data || [];
+      if (!Array.isArray(resp.data)) {
+        throw new Error('The audit log response was not in the expected format.');
+      }
+      const rawLogs = resp.data;
       const formatted = rawLogs.map((log) => ({
         id: `AUD-${String(log.id).padStart(4, '0')}`,
         timestamp: log.timestamp,
-        caseId: log.target_id ? `CASE-2026-${String(log.target_id).padStart(4, '0')}` : 'SYS-GLOBAL',
-        actionType: log.action,
-        user: log.user_email || 'system@fragmentsfirst.org',
-        role: log.user_role || 'Investigator',
-        ipAddress: log.ip_address || '127.0.0.1 (Secure Link)',
-        details: log.details || '',
-        tamperProofHash: Array.from({ length: 64 }, () =>
-          Math.floor(Math.random() * 16).toString(16)
-        ).join(''),
-        blockNumber: 48900 + log.id,
-        severity:
-          log.action.includes('RECONSTRUCTION') || log.action.includes('CONSENT')
-            ? 'CRITICAL'
-            : 'INFO',
+        caseId: log.target_id ? `${log.target_type} #${log.target_id}` : log.target_type || 'Not provided',
+        actionType: log.action || 'Not provided',
+        user: log.user_email || 'Not provided',
+        role: log.user_role || 'Not provided',
+        ipAddress: log.ip_address || null,
+        details: log.details || 'Not provided',
       }));
       setAuditLogs(formatted);
     } catch (err) {
-      console.warn('Failed to load audit logs:', err);
+      setAuditLogs([]);
+      setAuditLogsError(err.response?.data?.detail || err.message || 'Could not load audit records.');
     }
   }, [currentUser]);
 
   // Fetch real dashboard stats (professionals/admins only)
   const fetchDashboardStats = useCallback(async () => {
     if (!currentUser || currentUser.role === 'victim') return;
+    setDashboardStatsError(null);
     try {
       const resp = await casesApi.getDashboardStats();
       setDashboardStats(resp.data);
     } catch (err) {
-      console.warn('Failed to load dashboard stats:', err);
+      setDashboardStats(null);
+      setDashboardStatsError(err.response?.data?.detail || err.message || 'Could not load dashboard statistics.');
     }
   }, [currentUser]);
 
@@ -556,7 +508,9 @@ export const CaseProvider = ({ children }) => {
       setCases([]);
       setCurrentCaseId(null);
       setAuditLogs([]);
+      setAuditLogsError(null);
       setDashboardStats(null);
+      setDashboardStatsError(null);
     }
   }, [currentUser, fetchCases, fetchAuditLogs, fetchDashboardStats]);
 
@@ -566,11 +520,6 @@ export const CaseProvider = ({ children }) => {
       setCurrentCaseId(caseId);
       const target = cases.find((c) => c.id === caseId);
       if (target) {
-        recordAction(
-          'CASE_ACCESSED',
-          `Accessed case [${caseId}: ${target.title}] for review`,
-          'INFO'
-        );
         const enriched = await enrichCaseData(target);
         setCases((prev) => prev.map((c) => (c.id === caseId ? enriched : c)));
       }
@@ -578,28 +527,34 @@ export const CaseProvider = ({ children }) => {
     [cases, enrichCaseData]
   );
 
-  // Record an action in the audit ledger
-  const recordAction = (actionType, details, severity = 'INFO') => {
-    const newLog = {
-      id: `AUD-${Date.now().toString().slice(-4)}`,
-      timestamp: new Date().toISOString(),
-      caseId: currentCaseId ? `CASE-2026-${String(currentCaseId).padStart(4, '0')}` : 'SYS-GLOBAL',
-      actionType,
-      user: currentUser ? currentUser.email : 'system@fragmentsfirst.org',
-      role: currentUser ? currentUser.role || 'investigator' : 'investigator',
-      ipAddress: '127.0.0.1 (Secure Link)',
-      details,
-      tamperProofHash: Array.from({ length: 64 }, () =>
-        Math.floor(Math.random() * 16).toString(16)
-      ).join(''),
-      blockNumber: (auditLogs[0]?.blockNumber || 48920) + 1,
-      severity,
-    };
-    setAuditLogs((prev) => [newLog, ...prev]);
-  };
+  const updateClaimStatus = useCallback(async (claimId, newStatus, newExplanation) => {
+    const claim = (currentCase.claims || []).find(
+      (item) => item.id === claimId || item.rawId === claimId
+    );
+    if (!claim?.verificationId) {
+      throw new Error('This claim has no saved assessment to review.');
+    }
 
-  // Update claim status
-  const updateClaimStatus = (claimId, newStatus, newExplanation) => {
+    const apiStatus = {
+      SUPPORTED: 'Supported',
+      'PARTIALLY SUPPORTED': 'Partially Supported',
+      CONTRADICTED: 'Contradicted',
+      UNVERIFIED: 'Unverified',
+    }[newStatus];
+    if (!apiStatus) {
+      throw new Error('Select a supported review status.');
+    }
+
+    const { data } = await verificationApi.review(claim.verificationId, {
+      status: apiStatus,
+      reviewer_notes: newExplanation,
+      is_reviewed: true,
+    });
+    if (!data?.id) {
+      throw new Error('The server did not confirm the review update.');
+    }
+
+    const status = data.status.toUpperCase();
     setCases((prevCases) => {
       return prevCases.map((c) => {
         if (c.id !== currentCaseId) return c;
@@ -607,8 +562,9 @@ export const CaseProvider = ({ children }) => {
           if (claim.id !== claimId && claim.rawId !== claimId) return claim;
           return {
             ...claim,
-            status: newStatus,
-            explanation: newExplanation || claim.explanation,
+            status,
+            reviewerNotes: data.reviewer_notes || null,
+            isReviewed: data.is_reviewed,
           };
         });
         return {
@@ -617,13 +573,8 @@ export const CaseProvider = ({ children }) => {
         };
       });
     });
-
-    recordAction(
-      'CLAIM_VERIFIED',
-      `Modified Claim [${claimId}] status to ${newStatus}. Rationale updated.`,
-      'CRITICAL'
-    );
-  };
+    return data;
+  }, [currentCase, currentCaseId]);
 
   // Refresh all state from backend
   const refreshAll = useCallback(() => {
@@ -641,8 +592,9 @@ export const CaseProvider = ({ children }) => {
         selectCase,
         updateClaimStatus,
         auditLogs,
-        recordAction,
+        auditLogsError,
         dashboardStats,
+        dashboardStatsError,
         loading,
         error,
         refreshAll,

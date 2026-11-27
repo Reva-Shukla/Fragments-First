@@ -69,11 +69,15 @@ const CORE_FRAGMENT = {
   seam: 'M 112 98 Q 126 104, 138 106 Q 134 124, 124 140 Q 108 136, 96 128 Q 102 112, 112 98 Z',
 };
 
+const HEART_OUTLINE_PATH =
+  'M 120 74 C 106 50, 82 48, 66 60 C 48 74, 44 92, 52 106 C 64 132, 94 154, 120 174 C 146 154, 176 132, 188 106 C 196 92, 192 74, 174 60 C 158 48, 134 50, 120 74 Z';
+
 export default function KintsugiHeartEmblem({
   paused = false,
   reducedMotion = false,
   staticEmblem = false,
   assembleOnce = false,
+  outlineSilhouette = false,
   size = 'hero',
 }) {
   const uid = useId().replace(/:/g, '');
@@ -107,7 +111,7 @@ export default function KintsugiHeartEmblem({
       <svg
         id={staticEmblem ? undefined : 'kintsugi-heart-svg'}
         className="kintsugi-heart-svg"
-        viewBox={staticEmblem ? '36 44 168 140' : '-10 -6 260 232'}
+        viewBox={staticEmblem ? '34 42 172 142' : '-10 -6 260 232'}
         fill="none"
       >
         <defs>
@@ -218,6 +222,17 @@ export default function KintsugiHeartEmblem({
           <circle cx="96" cy="128" r="2.2" fill="#F3DDA9" />
           <circle cx="124" cy="140" r="2.2" fill="#F3DDA9" />
         </g>
+
+        {/* Continuous antique-gold perimeter outline for dark-navy sidebar instances */}
+        {outlineSilhouette && (
+          <path
+            d={HEART_OUTLINE_PATH}
+            stroke="#C5A77B"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        )}
       </svg>
     </div>
   );
