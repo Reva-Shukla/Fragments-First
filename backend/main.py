@@ -47,10 +47,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    description="AI-powered Legal Communication Assistance and Evidence Investigation Platform. "
-                "Converts fragmented victim statements into trauma-informed coherent narratives, "
-                "extracts atomic factual claims, corroborates evidence, detects contradictions, "
-                "and generates timeline and forensic investigation reports.",
+    description=(
+        "Patient-history documentation and communication support. "
+        "Organizes patient-reported narratives while preserving uncertainty; "
+        "it does not provide diagnoses or treatment decisions."
+    ),
     version=settings.VERSION,
     lifespan=lifespan,
     docs_url="/docs",
@@ -141,7 +142,10 @@ def root():
         "demo_mode": llm_service.is_demo_mode(),
         "ai_mode": "demo" if llm_service.is_demo_mode() else "live",
         "documentation": "/docs",
-        "ethical_framework": "Trauma-informed legal communication; no deception scoring; preserved original statements."
+        "ethical_framework": (
+            "Patient-reported documentation; no diagnosis or treatment advice; "
+            "synthetic demo examples are not clinical records."
+        )
     }
 
 

@@ -2,6 +2,7 @@ import pytest
 from app.core.config import settings
 from app.database.demo_seed import seed_demo_data
 from app.database.session import SessionLocal
+from app.models.user import User
 
 
 def test_public_registration_enforces_victim_role(client):
@@ -156,8 +157,9 @@ def test_victim_cannot_access_investigator_hypotheses_generation(client, monkeyp
     assert resp.status_code == 403
 
 
-def test_demo_seeder_idempotency():
+def test_demo_seeder_idempotency(monkeypatch):
     """Verifies that seed_demo_data can be executed repeatedly without failing or duplicating accounts."""
+    monkeypatch.setattr(settings, "LOCAL_DEMO_MODE", True)
     db = SessionLocal()
     try:
         res1 = seed_demo_data(db)
@@ -166,8 +168,157 @@ def test_demo_seeder_idempotency():
         assert res1["investigator_id"] == res2["investigator_id"]
         assert res1["case_1_id"] == res2["case_1_id"]
         assert res1["case_2_id"] == res2["case_2_id"]
+        assert res1["case_3_id"] == res2["case_3_id"]
     finally:
         db.close()
+
+
+def test_demo_seeder_requires_local_demo_mode(monkeypatch):
+    """Seeding is refused unless the caller explicitly enables a local demo."""
+    monkeypatch.setattr(settings, "LOCAL_DEMO_MODE", False)
+    db = SessionLocal()
+    try:
+        with pytest.raises(RuntimeError, match="LOCAL_DEMO_MODE=true"):
+            seed_demo_data(db)
+    finally:
+        db.close()
+
+
+def test_demo_seeder_does_not_repurpose_existing_account(monkeypatch):
+    """A matching email owned by a different account is never modified by demo seeding."""
+    email = "collision.demo@example.com"
+    monkeypatch.setattr(settings, "LOCAL_DEMO_MODE", True)
+    monkeypatch.setattr(settings, "DEMO_VICTIM_EMAIL", email)
+    db = SessionLocal()
+    existing_user = User(
+        email=email,
+        username="ExistingAccount",
+        full_name="Existing Account",
+        hashed_password="existing-hash",
+        role="victim",
+        is_active=True,
+    )
+    try:
+        db.add(existing_user)
+        db.commit()
+        with pytest.raises(RuntimeError, match="fresh isolated database"):
+            seed_demo_data(db)
+        db.refresh(existing_user)
+        assert existing_user.username == "ExistingAccount"
+        assert existing_user.full_name == "Existing Account"
+        assert existing_user.is_active is True
+        assert existing_user.hashed_password == "existing-hash"
+    finally:
+        db.query(User).filter(User.email == email).delete()
+        db.commit()
+        db.close()
+
+
+def test_medical_demo_seed_is_synthetic_and_consent_scoped(client, monkeypatch):
+    """The local demo contains fictional histories and exposes only the active approved-only case."""
+    monkeypatch.setattr(settings, "LOCAL_DEMO_MODE", True)
+
+    patient_login = client.post("/api/auth/demo-session", json={"role": "victim"})
+    assert patient_login.status_code == 200
+    patient_headers = {"Authorization": f"Bearer {patient_login.json()['access_token']}"}
+
+    professional_login = client.post("/api/auth/demo-session", json={"role": "investigator"})
+    assert professional_login.status_code == 200
+    professional_headers = {"Authorization": f"Bearer {professional_login.json()['access_token']}"}
+
+    patient_cases = client.get("/api/cases", headers=patient_headers)
+    assert patient_cases.status_code == 200
+    synthetic_cases = [case for case in patient_cases.json() if case["title"].startswith("[Synthetic]")]
+    assert len(synthetic_cases) == 3
+    assert all("SCADA" not in case["title"] and "Transit" not in case["title"] for case in synthetic_cases)
+
+    headache_case = next(case for case in synthetic_cases if "Recurring headaches" in case["title"])
+    draft_case = next(case for case in synthetic_cases if "private draft" in case["title"])
+    revoked_case = next(case for case in synthetic_cases if "unknown tablet" in case["title"])
+
+    assert headache_case["patient_consent_granted"] is True
+    assert headache_case["patient_consent_revoked"] is False
+    assert headache_case["patient_consent_scope"] == "approved_only"
+    assert headache_case["patient_consent_expires_at"] is not None
+    assert draft_case["patient_consent_granted"] is False
+    assert draft_case["patient_consent_scope"] == "none"
+    assert revoked_case["patient_consent_revoked"] is True
+
+    headache_statements = client.get(
+        f"/api/statements/case/{headache_case['id']}",
+        headers=patient_headers,
+    )
+    assert headache_statements.status_code == 200
+    approved_statement = headache_statements.json()[0]
+    assert approved_statement["status"] == "approved"
+    assert "beginning of last winter" in approved_statement["original_text"]
+    assert "don't know its name or strength" in approved_statement["original_text"]
+
+    timeline = client.get(
+        f"/api/timeline/case/{headache_case['id']}",
+        headers=patient_headers,
+    )
+    assert timeline.status_code == 200
+    assert timeline.json()["total_events"] == 1
+    timeline_event = timeline.json()["events"][0]
+    assert timeline_event["time_precision"] == "approximate"
+    assert timeline_event["is_uncertain"] is True
+    assert "beginning of last winter" in timeline_event["date_time_str"]
+
+    reconstructions = client.get(
+        f"/api/reconstruction/statement/{approved_statement['id']}",
+        headers=patient_headers,
+    )
+    assert reconstructions.status_code == 200
+    assert len(reconstructions.json()) == 1
+    reconstruction = reconstructions.json()[0]
+    assert reconstruction["ai_source"] == "demo"
+    assert reconstruction["is_approved"] is True
+    assert "before or after a cold" in reconstruction["preserved_uncertainties"][1]
+
+    draft_statements = client.get(
+        f"/api/statements/case/{draft_case['id']}",
+        headers=patient_headers,
+    )
+    assert draft_statements.status_code == 200
+    assert len(draft_statements.json()) == 1
+    assert draft_statements.json()[0]["is_draft"] is True
+    assert draft_statements.json()[0]["status"] == "draft"
+
+    professional_cases = client.get("/api/cases", headers=professional_headers)
+    assert professional_cases.status_code == 200
+    professional_case_ids = {case["id"] for case in professional_cases.json()}
+    assert headache_case["id"] in professional_case_ids
+    assert draft_case["id"] not in professional_case_ids
+    assert revoked_case["id"] not in professional_case_ids
+    assert client.get(
+        f"/api/cases/{revoked_case['id']}",
+        headers=professional_headers,
+    ).status_code == 403
+
+
+def test_demo_login_accepts_seeded_account_credentials(client, monkeypatch):
+    """The existing JSON login works for both seeded roles without exposing credentials."""
+    monkeypatch.setattr(settings, "LOCAL_DEMO_MODE", True)
+
+    seeded = client.post("/api/auth/demo-session", json={"role": "victim"})
+    assert seeded.status_code == 200
+
+    for email, password, expected_role in (
+        (settings.DEMO_VICTIM_EMAIL, settings.DEMO_VICTIM_PASSWORD, "victim"),
+        (
+            settings.DEMO_INVESTIGATOR_EMAIL,
+            settings.DEMO_INVESTIGATOR_PASSWORD,
+            "investigator",
+        ),
+    ):
+        login = client.post(
+            "/api/auth/login",
+            json={"email": email, "password": password},
+        )
+        assert login.status_code == 200
+        assert login.json()["user"]["role"] == expected_role
+        assert login.json()["user"]["is_demo"] is True
 
 
 def test_demo_data_isolation_and_consent_enforcement(client, victim_headers, monkeypatch):
@@ -192,36 +343,45 @@ def test_demo_data_isolation_and_consent_enforcement(client, victim_headers, mon
     di_cases = client.get("/api/cases", headers=di_headers).json()
     dv_ids = {c["id"] for c in dv_cases}
     di_ids = {c["id"] for c in di_cases}
-    seeded_ids = {
-        c["id"]
-        for c in dv_cases
-        if "(Simulated)" in c["title"]
-    }
-    assert len(seeded_ids) == 2
+    seeded_ids = {c["id"] for c in dv_cases if c["title"].startswith("[Synthetic]")}
+    assert len(seeded_ids) == 3
     assert seeded_ids.issubset(dv_ids)
-    assert seeded_ids.issubset(di_ids)
+    shared_ids = {
+        case["id"]
+        for case in dv_cases
+        if case["id"] in seeded_ids and case["id"] in di_ids
+    }
+    assert len(shared_ids) == 1
 
     # Demo investigator CANNOT access the real user's case
     assert real_case["id"] not in di_ids
     assert client.get(f"/api/cases/{real_case['id']}", headers=di_headers).status_code == 403
 
-    # Demo victim can see their evidence/reconstructions/activity, and revoking consent blocks demo investigator
-    case_2 = next(c for c in dv_cases if "Metropolitan Transit" in c["title"])
-    assert len(client.get(f"/api/evidence/case/{case_2['id']}", headers=dv_headers).json()["items"]) >= 2
-    assert len(client.get(f"/api/cases/{case_2['id']}/activity", headers=dv_headers).json()) >= 2
+    # The approved synthetic history is readable by the assigned professional until consent is revoked.
+    case_1 = next(c for c in dv_cases if "Recurring headaches" in c["title"])
+    patient_statements = client.get(f"/api/statements/case/{case_1['id']}", headers=dv_headers)
+    professional_statements = client.get(f"/api/statements/case/{case_1['id']}", headers=di_headers)
+    assert patient_statements.status_code == 200
+    assert professional_statements.status_code == 200
+    assert len(professional_statements.json()) == 1
+    assert all(not statement["is_draft"] for statement in professional_statements.json())
 
     revoke_resp = client.put(
-        f"/api/cases/{case_2['id']}/consent",
+        f"/api/cases/{case_1['id']}/consent",
         json={"patient_consent_granted": False, "patient_consent_revoked": True},
         headers=dv_headers,
     )
     assert revoke_resp.status_code == 200
-    assert client.get(f"/api/cases/{case_2['id']}", headers=di_headers).status_code == 403
+    assert client.get(f"/api/cases/{case_1['id']}", headers=di_headers).status_code == 403
 
-    # Restore consent for subsequent tests/demo
+    # Restore the seed's narrow scope for subsequent tests.
     restore_resp = client.put(
-        f"/api/cases/{case_2['id']}/consent",
-        json={"patient_consent_granted": True, "patient_consent_revoked": False, "patient_consent_scope": "all_submitted"},
+        f"/api/cases/{case_1['id']}/consent",
+        json={
+            "patient_consent_granted": True,
+            "patient_consent_revoked": False,
+            "patient_consent_scope": "approved_only",
+        },
         headers=dv_headers,
     )
     assert restore_resp.status_code == 200
