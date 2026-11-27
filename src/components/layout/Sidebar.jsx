@@ -5,27 +5,24 @@ import {
   FileText,
   Search,
   BookOpen,
-  Headphones,
+  Users,
   Clock,
-  Share2,
   CheckCircle2,
-  GitFork,
+  ShieldCheck,
   LogOut,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { SidebarBrandHeader, SidebarDecorativeFooter } from './SidebarChrome';
 
 const NAV_BASE_ITEMS = [
-  { subpath: '/dashboard', label: 'Professional Dashboard', icon: Home },
-  { subpath: '/cases', label: 'Assigned Cases', icon: FileText },
-  { subpath: '/evidence', label: 'Supporting Evidence', icon: Search },
+  { subpath: '/dashboard', label: 'Clinical Overview', icon: Home },
+  { subpath: '/cases', label: 'Patient Records', icon: Users },
   { subpath: '/statement-review', label: 'Narrative Review', icon: FileText },
-  { subpath: '/timeline', label: 'Case Timeline', icon: Clock },
-  { subpath: '/correlation', label: 'Record Correlation', icon: Share2 },
-  { subpath: '/claim-verification', label: 'Claim Verification', icon: CheckCircle2 },
-  { subpath: '/root-cause', label: 'Case Analysis', icon: GitFork },
-  { subpath: '/reports', label: 'Reports', icon: BookOpen },
-  { subpath: '/audit-logs', label: 'Audit Logs', icon: Headphones },
+  { subpath: '/evidence', label: 'Supporting Documents', icon: Search },
+  { subpath: '/claim-verification', label: 'Information Consistency', icon: CheckCircle2 },
+  { subpath: '/timeline', label: 'Patient History Timeline', icon: Clock },
+  { subpath: '/reports', label: 'Patient History Reports', icon: BookOpen },
+  { subpath: '/audit-logs', label: 'Access & Audit Logs', icon: ShieldCheck },
 ];
 
 export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
@@ -69,7 +66,7 @@ export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
         }`}
       >
         <SidebarBrandHeader
-          subtitle="Professional Review"
+          subtitle="Clinical Documentation"
           homeTo={`${basePrefix}/dashboard`}
           onNavigate={() => setMobileOpen?.(false)}
           showCloseButton={Boolean(mobileOpen)}

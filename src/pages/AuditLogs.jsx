@@ -41,7 +41,7 @@ export const AuditLogs = () => {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `FRAGMENT-AUDIT-LEDGER-${Date.now()}.csv`);
+    link.setAttribute('download', `PATIENT-HISTORY-ACCESS-LOGS-${Date.now()}.csv`);
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -53,13 +53,13 @@ export const AuditLogs = () => {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">Audit Records</h1>
+            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">Access &amp; Audit Logs</h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#EAF1F7] border border-[#294D6B]/30 text-[#294D6B] font-mono text-[10px] font-semibold">
               Backend Records
             </span>
           </div>
           <p className="text-xs text-[#5E7A91] mt-1">
-            Records returned by the audit API. Cryptographic integrity status is not available here.
+            Access and audit entries returned by the API. Cryptographic integrity status is not provided.
           </p>
         </div>
 
@@ -78,7 +78,7 @@ export const AuditLogs = () => {
             className="px-4 py-1.5 bg-[#294D6B] hover:bg-[#172D46] text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            <span>Export CSV Audit</span>
+            <span>Export Access Logs</span>
           </button>
         </div>
       </div>
@@ -142,7 +142,7 @@ export const AuditLogs = () => {
               {filteredLogs.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-[#5E7A91] font-sans">
-                    {auditLogsError ? 'Audit records are unavailable.' : 'No audit records match the current filter or search criteria.'}
+                    {auditLogsError ? 'Access and audit records are unavailable.' : 'No records match the current filter or search criteria.'}
                   </td>
                 </tr>
               ) : (

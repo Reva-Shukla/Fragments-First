@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { useCase } from '../context/CaseContext';
 import { EthicalNoticeBanner } from '../components/common/EthicalNoticeBanner';
+import { CaseDataNotice } from '../components/common/CaseDataNotice';
 
 export const TimelineAnalysis = () => {
   const { currentCase } = useCase();
@@ -14,7 +15,7 @@ export const TimelineAnalysis = () => {
   const [selectedEvent, setSelectedEvent] = useState(null);
 
   const serviceCategories = [
-    { id: 'ALL', label: 'All Records' },
+    { id: 'ALL', label: 'All Sources' },
     ...Array.from(new Set(timelineEvents.map((event) => event.service).filter((service) => service && service !== 'Not provided')))
       .map((service) => ({ id: service, label: service })),
   ];
@@ -34,13 +35,13 @@ export const TimelineAnalysis = () => {
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">Case Timeline</h1>
+            <h1 className="font-serif-clean text-2xl font-bold text-[#172D46] tracking-tight">Patient History Timeline</h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#EAF1F7] border border-[#294D6B]/30 text-[#294D6B] font-mono text-[10px] font-semibold">
-              Backend Events
+              API-Returned Events
             </span>
           </div>
           <p className="text-xs text-[#5E7A91] mt-1">
-            Case Ref: <span className="text-[#294D6B] font-mono font-medium">{currentCase.id}</span> • Times and event details are displayed as returned by the backend.
+            Patient history: <span className="text-[#294D6B] font-mono font-medium">{currentCase.displayId || currentCase.id}</span> • Times and event details are displayed as returned by the API.
           </p>
         </div>
 
@@ -49,7 +50,8 @@ export const TimelineAnalysis = () => {
         </div>
       </div>
 
-      <EthicalNoticeBanner />
+      <CaseDataNotice dataErrors={currentCase.dataErrors} sources={['timeline']} />
+      <EthicalNoticeBanner clinical />
 
       {/* Service Lane Filter Tabs */}
       <div className="flex flex-wrap items-center gap-2 bg-[#FCFBF9] border border-[#D8D2C6] p-2 rounded-2xl shadow-xs">
@@ -81,18 +83,18 @@ export const TimelineAnalysis = () => {
 
           <div className="flex items-center justify-between pb-3 border-b border-[#D8D2C6]/70 mb-5">
             <div>
-              <h2 className="font-serif-clean text-base font-bold text-[#172D46]">Timeline Events</h2>
-              <p className="text-xs text-[#5E7A91]">Events shown in the order returned by the backend</p>
+              <h2 className="font-serif-clean text-base font-bold text-[#172D46]">History Events</h2>
+              <p className="text-xs text-[#5E7A91]">Events shown in the order returned by the API</p>
             </div>
             <span className="text-[11px] font-mono text-[#294D6B] font-semibold bg-[#EAF1F7] px-2.5 py-0.5 rounded-full border border-[#294D6B]/30">
-              {filteredEvents.length} KEY EVENTS
+              {filteredEvents.length} EVENTS
             </span>
           </div>
 
           <div className="relative pl-6 space-y-6 before:absolute before:left-3 before:top-3 before:bottom-3 before:w-0.5 before:bg-[#D8D2C6]">
             {filteredEvents.length === 0 ? (
               <div className="p-8 text-center text-xs text-[#5E7A91] font-sans">
-                No timeline events were returned for this case.
+                No timeline events were returned for this patient history.
               </div>
             ) : (
               filteredEvents.map((event) => {
@@ -159,14 +161,14 @@ export const TimelineAnalysis = () => {
             <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-[#C5A77B]/40 to-transparent" />
 
             <div className="flex items-center justify-between pb-3 border-b border-[#D8D2C6]/70 mb-4">
-              <h3 className="font-serif-clean text-base font-bold text-[#172D46]">Timeline Event Details</h3>
+              <h3 className="font-serif-clean text-base font-bold text-[#172D46]">History Event Details</h3>
               <span className="font-mono text-xs text-[#294D6B] font-semibold bg-[#EAF1F7] px-2.5 py-0.5 rounded-full border border-[#294D6B]/30">
                 {activeEvent?.id || 'NONE'}
               </span>
             </div>
 
             {!activeEvent ? (
-              <p className="text-xs text-[#5E7A91] py-4">Select an event to inspect the details returned by the backend.</p>
+              <p className="text-xs text-[#5E7A91] py-4">Select an event to inspect the details returned by the API.</p>
             ) : (
             <div className="space-y-3.5 text-xs">
               <div>
@@ -196,13 +198,13 @@ export const TimelineAnalysis = () => {
                   <span className="text-[#172D46]">{activeEvent?.precision || 'Not provided'}</span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-[#5E7A91]">Clock uncertainty:</span>
+                  <span className="text-[#5E7A91]">Time uncertainty:</span>
                   <span className="text-[#9B2C2C] font-bold">{activeEvent?.clockUncertainty || 'Not provided'}</span>
                 </div>
               </div>
 
               <div>
-                <span className="text-[10px] font-mono text-[#5E7A91] block uppercase mb-1 font-semibold">Evidentiary Attribution</span>
+                <span className="text-[10px] font-mono text-[#5E7A91] block uppercase mb-1 font-semibold">Source Record Reference</span>
                 <span className="px-2.5 py-1 rounded-lg bg-[#EAF1F7] text-[#294D6B] border border-[#294D6B]/30 text-xs font-mono block shadow-xs font-semibold">
                   {activeEvent?.evidenceRef}
                 </span>
@@ -217,7 +219,7 @@ export const TimelineAnalysis = () => {
               <span>Time Metadata Availability</span>
             </div>
             <p className="text-[11px] leading-relaxed">
-              No clock-normalization method is provided by the current API. Times are displayed as returned and have not been independently synchronized.
+              No time-normalization method is provided by the current API. Times are displayed as returned and have not been independently synchronized.
             </p>
           </div>
         </div>

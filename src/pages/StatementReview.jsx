@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useCase } from '../context/CaseContext';
 import { EthicalNoticeBanner } from '../components/common/EthicalNoticeBanner';
+import { CaseDataNotice } from '../components/common/CaseDataNotice';
 
 export const StatementReview = () => {
   const { currentCase } = useCase();
@@ -21,7 +22,8 @@ export const StatementReview = () => {
     phraseAnalysis: []
   };
 
-  const phraseAnalysis = statements.phraseAnalysis || [];
+  const phraseAnalysis = Array.isArray(statements.phraseAnalysis) ? statements.phraseAnalysis : [];
+  const versionHistory = Array.isArray(statements.versionHistory) ? statements.versionHistory : [];
   const [activeTab, setActiveTab] = useState('diff');
   const [selectedPhrase, setSelectedPhrase] = useState(null);
   const [filterType, setFilterType] = useState('all');
@@ -39,15 +41,19 @@ export const StatementReview = () => {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="font-serif-clean text-2xl sm:text-3xl font-bold text-[#172D46] tracking-tight">
-              Patient Narrative Review &amp; AI Reconstruction
+              Narrative Review
             </h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#EAF1F7] border border-[#8FAFC4]/60 text-[#294D6B] font-mono text-[10px] font-bold shadow-2xs">
-              Review required
+              {statements.victimApprovalMetadata?.isApproved
+                ? 'Patient approved'
+                : statements.aiReconstructed
+                ? 'Patient review required'
+                : 'No AI draft returned'}
             </span>
           </div>
           <p className="text-xs text-[#5E7A91] mt-1 font-sans">
-            Case Ref: <span className="text-[#294D6B] font-mono font-semibold">{currentCase.id}</span> • Patient Subject:{' '}
-            <span className="text-[#172D46] font-semibold">{currentCase.victimPseudonym}</span> ({currentCase.victimId}) • Patient-reported documentation; not a medical diagnosis or legal determination.
+            Patient history: <span className="text-[#294D6B] font-mono font-semibold">{currentCase.displayId || currentCase.id}</span> • Patient reference:{' '}
+            <span className="text-[#172D46] font-semibold">{currentCase.victimId}</span> • AI-assisted content is a drafting aid, not clinical verification.
           </p>
         </div>
 
@@ -89,7 +95,8 @@ export const StatementReview = () => {
         </div>
       </div>
 
-      <EthicalNoticeBanner />
+      <CaseDataNotice dataErrors={currentCase.dataErrors} sources={['statements', 'reconstructions']} />
+      <EthicalNoticeBanner clinical />
 
       {/* Main Tab Content */}
       {activeTab === 'diff' && (
@@ -104,19 +111,19 @@ export const StatementReview = () => {
                 <div className="flex items-center justify-between pb-3 border-b border-[#E8E4DC] mb-3">
                   <div className="flex items-center gap-2">
                     <FileText className="w-4 h-4 text-[#5E7A91]" />
-                    <h2 className="font-serif-clean text-base font-bold text-[#172D46]">Patient Intake Narrative (Raw Transcript/Text)</h2>
+                    <h2 className="font-serif-clean text-base font-bold text-[#172D46]">Original Patient-Reported Information</h2>
                   </div>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[#FAF6EF] text-[#8E6E3C] border border-[#C5A77B]/50 font-bold">
                     Patient-submitted text
                   </span>
                 </div>
                 <div className="p-4 rounded-xl bg-[#F8F6F1] border border-[#E0D9CD] text-xs text-[#233B54] leading-relaxed font-sans min-h-[220px]">
-                  {statements.raw}
+                  {statements.raw || <span className="text-[#5E7A91] italic">No original patient-reported narrative was returned.</span>}
                 </div>
               </div>
 
               <div className="mt-4 pt-3 border-t border-[#E8E4DC] text-[11px] text-[#5E7A91] flex items-center justify-between font-mono">
-                <span>Source: Patient-submitted statement</span>
+                <span>Source: Patient submission</span>
                 <span>Recorded: {statements.rawCreatedAt ? new Date(statements.rawCreatedAt).toLocaleString() : 'Not provided'}</span>
               </div>
             </div>
@@ -129,20 +136,20 @@ export const StatementReview = () => {
                 <div className="flex items-center justify-between pb-3 border-b border-[#E8E4DC] mb-3">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-[#294D6B]" />
-                    <h2 className="font-serif-clean text-base font-bold text-[#172D46]">AI-Generated Reconstruction</h2>
+                    <h2 className="font-serif-clean text-base font-bold text-[#172D46]">AI-Assisted Reconstruction</h2>
                   </div>
                   <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-md bg-[#EAF1F7] text-[#294D6B] border border-[#8FAFC4]/60 font-bold">
                     Human review required
                   </span>
                 </div>
                 <div className="p-4 rounded-xl bg-[#F4F8FA] border border-[#C5D8E4] text-xs text-[#172D46] leading-relaxed font-sans min-h-[220px] font-medium">
-                  {statements.aiReconstructed}
+                  {statements.aiReconstructed || <span className="text-[#5E7A91] italic">No AI-assisted reconstruction was returned.</span>}
                 </div>
               </div>
 
               <div className="mt-4 pt-3 border-t border-[#E8E4DC] text-[11px] text-[#294D6B] flex items-center justify-between font-mono font-semibold">
                 <span>
-                  Source: {statements.aiSource === 'live'
+                  Draft source: {statements.aiSource === 'live'
                     ? 'Live provider'
                     : statements.aiSource === 'demo'
                     ? 'Synthetic demo'
@@ -155,15 +162,15 @@ export const StatementReview = () => {
             </div>
           </div>
 
-          {/* Granular Phrase Discrepancy & Gap Analysis */}
+          {/* Uncertainty and missing information returned with the reconstruction */}
           <div className="bg-[#FCFBF9] border border-[#D8D2C6] rounded-2xl p-6 shadow-[0_4px_20px_rgba(23,45,70,0.05)] relative overflow-hidden">
             <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#294D6B] via-[#C5A77B] to-transparent" />
 
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
               <div>
-                <h3 className="font-serif-clean text-base font-bold text-[#172D46]">Evidentiary Phrase Discrepancy &amp; Gap Analysis</h3>
+                <h3 className="font-serif-clean text-base font-bold text-[#172D46]">Uncertain or Missing Information</h3>
                 <p className="text-xs text-[#5E7A91] mt-0.5 font-sans">
-                  Granular tracking of syntax modifications, ambiguous terminology, and missing investigatory elements
+                  Items returned with the reconstruction for patient clarification; no clinical conclusions are inferred.
                 </p>
               </div>
 
@@ -177,7 +184,7 @@ export const StatementReview = () => {
                       : 'bg-[#F8F6F1] text-[#5E7A91] hover:text-[#172D46] border border-[#D8D2C6]'
                   }`}
                 >
-                  All ({statements.phraseAnalysis.length})
+                  All ({phraseAnalysis.length})
                 </button>
                 <button
                   onClick={() => setFilterType('change')}
@@ -207,7 +214,7 @@ export const StatementReview = () => {
                       : 'bg-[#F8F6F1] text-[#5E7A91] hover:text-[#172D46] border border-[#D8D2C6]'
                   }`}
                 >
-                  Missing Info
+                  Missing details
                 </button>
               </div>
             </div>
@@ -216,17 +223,17 @@ export const StatementReview = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               {filteredPhrases.length === 0 && (
                 <p className="col-span-full text-xs text-[#5E7A91]">
-                  No phrase-level review items were provided.
+                  No uncertainty or missing-information items were returned.
                 </p>
               )}
               {filteredPhrases.map((phrase, idx) => {
                 const isSelected = activePhrase?.original === phrase.original;
 
                 const badgeConfig = {
-                  change: { label: 'SYNTAX / CHRONO CHANGE', color: 'border-[#8FAFC4]/60 bg-[#EAF1F7] text-[#294D6B]' },
-                  unclear: { label: 'UNCLEAR PHRASE', color: 'border-[#C5A77B]/60 bg-[#FAF6EF] text-[#8E6E3C]' },
-                  missing: { label: 'MISSING INFORMATION', color: 'border-[#E8B4B4] bg-[#FDF0EE] text-[#9B2C2C]' }
-                }[phrase.type] || { label: 'ANALYSIS', color: 'border-[#D8D2C6] bg-[#E8E4DC]/60 text-[#5E7A91]' };
+                  change: { label: 'NARRATIVE CHANGE', color: 'border-[#8FAFC4]/60 bg-[#EAF1F7] text-[#294D6B]' },
+                  unclear: { label: 'UNCERTAIN INFORMATION', color: 'border-[#C5A77B]/60 bg-[#FAF6EF] text-[#8E6E3C]' },
+                  missing: { label: 'MISSING DETAIL', color: 'border-[#E8B4B4] bg-[#FDF0EE] text-[#9B2C2C]' }
+                }[phrase.type] || { label: 'REVIEW ITEM', color: 'border-[#D8D2C6] bg-[#E8E4DC]/60 text-[#5E7A91]' };
 
                 return (
                   <div
@@ -247,11 +254,11 @@ export const StatementReview = () => {
 
                     <div className="space-y-2 text-xs">
                       <div>
-                        <span className="text-[10px] font-mono text-[#8FAFC4] block font-semibold">ORIGINAL PHRASE</span>
+                        <span className="text-[10px] font-mono text-[#8FAFC4] block font-semibold">PATIENT-REPORTED WORDING</span>
                         <span className="text-[#9B2C2C] font-sans font-medium italic">"{phrase.original}"</span>
                       </div>
                       <div className="pt-2 border-t border-[#E8E4DC]">
-                        <span className="text-[10px] font-mono text-[#8FAFC4] block font-semibold">DETAILS</span>
+                        <span className="text-[10px] font-mono text-[#8FAFC4] block font-semibold">CLARIFICATION NOTE</span>
                         <p className="text-[11px] text-[#233B54] mt-0.5 leading-relaxed font-sans">{phrase.explanation}</p>
                       </div>
                     </div>
@@ -272,25 +279,25 @@ export const StatementReview = () => {
             <div>
               <div className="flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-[#294D6B]" />
-                <h2 className="font-serif-clean text-lg font-bold text-[#172D46]">Patient-Approved Statement</h2>
+                <h2 className="font-serif-clean text-lg font-bold text-[#172D46]">Patient-Approved Narrative</h2>
               </div>
               <p className="text-xs text-[#5E7A91] mt-1 font-sans">
-                Approval state and timestamp are shown only when provided by the backend.
+                Patient approval reflects the patient&apos;s review of the narrative; it is not clinical verification.
               </p>
             </div>
 
             <div className="flex items-center gap-2">
               <span className="px-3 py-1 rounded-xl bg-[#EAF1F7] text-[#294D6B] border border-[#8FAFC4]/60 font-mono text-xs font-bold shadow-2xs">
-                APPROVAL: {statements.victimApprovalMetadata?.isApproved ? 'RECORDED' : 'NOT RECORDED'}
+                PATIENT APPROVAL: {statements.victimApprovalMetadata?.isApproved ? 'RECORDED' : 'NOT RECORDED'}
               </span>
             </div>
           </div>
 
           <div className="p-5 rounded-2xl bg-[#F8F6F1] border border-[#E0D9CD] text-sm text-[#172D46] leading-relaxed font-serif shadow-xs">
-            {statements.victimApproved ? `"${statements.victimApproved}"` : <span className="text-[#5E7A91] italic font-sans text-xs">No approved statement has been recorded yet for this docket.</span>}
+            {statements.victimApproved ? `"${statements.victimApproved}"` : <span className="text-[#5E7A91] italic font-sans text-xs">No patient-approved narrative was returned for this history.</span>}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
             <div className="p-3.5 bg-white border border-[#D8D2C6] rounded-xl shadow-2xs">
               <div className="flex items-center gap-1.5 text-[#5E7A91] text-[10px] font-mono mb-1 font-semibold">
                 <Clock className="w-3.5 h-3.5 text-[#294D6B]" />
@@ -301,21 +308,12 @@ export const StatementReview = () => {
               </div>
             </div>
 
-            <div className="p-3.5 bg-white border border-[#D8D2C6] rounded-xl shadow-2xs">
+            <div className="p-3.5 bg-[#FAF6EF] border border-[#C5A77B]/50 rounded-xl shadow-2xs">
               <div className="flex items-center gap-1.5 text-[#5E7A91] text-[10px] font-mono mb-1 font-semibold">
-                <span>APPROVAL METHOD</span>
+                <span>CLINICAL REVIEW</span>
               </div>
-              <div className="text-xs text-[#172D46] font-sans font-semibold">
-                Not provided
-              </div>
-            </div>
-
-            <div className="p-3.5 bg-white border border-[#D8D2C6] rounded-xl shadow-2xs">
-              <div className="flex items-center gap-1.5 text-[#5E7A91] text-[10px] font-mono mb-1 font-semibold">
-                <span>DIGITAL SIGNATURE HASH</span>
-              </div>
-              <div className="font-mono text-[10px] text-[#294D6B] truncate font-bold">
-                Not provided
+              <div className="text-xs text-[#5B4727] font-sans font-semibold">
+                Not represented by patient approval
               </div>
             </div>
           </div>
@@ -335,7 +333,10 @@ export const StatementReview = () => {
           </div>
 
           <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-3 before:bottom-3 before:w-0.5 before:bg-[#D8D2C6]">
-            {statements.versionHistory.map((item, idx) => (
+            {versionHistory.length === 0 && (
+              <p className="text-xs text-[#5E7A91]">No statement versions were returned for this patient history.</p>
+            )}
+            {versionHistory.map((item, idx) => (
               <div key={idx} className="relative flex items-start gap-4">
                 <div className="absolute -left-6 top-1 w-5 h-5 rounded-full bg-[#294D6B] border-2 border-white flex items-center justify-center text-[10px] text-[#E8E4DC] font-bold shadow-xs">
                   {idx + 1}

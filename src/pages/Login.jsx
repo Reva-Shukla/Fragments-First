@@ -96,7 +96,7 @@ export const Login = () => {
       if (user.role === 'victim') {
         await logout();
         setErrorMessage(
-          'Access denied. This portal is restricted to authorized healthcare, clinical oversight, and legal personnel.'
+          'Access denied. This workspace is restricted to authorized professional accounts.'
         );
         return;
       }
@@ -145,12 +145,12 @@ export const Login = () => {
   return (
     <AuthLayout
       variant="professional"
-      badgeLabel="Authorized Personnel · Clinical & Medico-Legal Review"
+      badgeLabel="Professional Workspace · Clinical Documentation"
       headline="Clarity with compassion."
       cursiveAccent="Every detail matters."
-      supportingText="Sign in to access patient-authorized narratives, corroborated clinical chronologies, and supporting records under structured consent oversight."
+      supportingText="Sign in to review consent-scoped patient histories, AI-assisted narratives, and supporting documents."
       asideNoteTitle="Role-Verified Access"
-      asideNote="Access is restricted to assigned professional accounts and patient-approved dockets. Patient accounts are redirected to the Patient Space."
+      asideNote="Access is restricted to authorized professional accounts and records available under current permissions. Patient accounts are redirected to the Patient Space."
       footerLinks={
         <>
           <Link to="/victim/login" className="auth-footer-link auth-footer-link-gold auth-focus-ring">
@@ -299,7 +299,7 @@ export const Login = () => {
                   Explore Professional Demo
                 </div>
                 <div className="text-[11.5px] text-[#4A657C]">
-                  Det. Marcus Vance · Sample medico-legal dockets
+                  Synthetic patient histories · Demo only
                 </div>
               </div>
             </div>

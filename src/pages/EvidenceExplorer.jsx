@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useCase } from '../context/CaseContext';
 import { Modal } from '../components/common/Modal';
+import { CaseDataNotice } from '../components/common/CaseDataNotice';
 import { evidenceApi } from '../api/client';
 
 export const EvidenceExplorer = () => {
@@ -51,7 +52,7 @@ export const EvidenceExplorer = () => {
       setUploadTitle('');
       if (refreshAll) refreshAll();
     } catch (err) {
-      setUploadError(err.response?.data?.detail || err.message || 'Failed to upload evidence.');
+      setUploadError(err.response?.data?.detail || err.message || 'Failed to upload the document.');
     } finally {
       setUploading(false);
     }
@@ -64,14 +65,14 @@ export const EvidenceExplorer = () => {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="font-serif-clean text-2xl sm:text-3xl font-bold text-[#172D46] tracking-tight">
-              Supporting Evidence &amp; Clinical Records Explorer
+              Supporting Documents
             </h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#EAF1F7] border border-[#8FAFC4]/60 text-[#294D6B] font-mono text-[10px] font-bold shadow-2xs">
-              EVIDENTIARY VAULT
+              PATIENT HISTORY RECORDS
             </span>
           </div>
           <p className="text-xs text-[#5E7A91] mt-1 font-sans">
-            Case Ref: <span className="text-[#294D6B] font-mono font-semibold">{currentCase.id}</span> • Record details shown are limited to data returned by the backend.
+            Patient history: <span className="text-[#294D6B] font-mono font-semibold">{currentCase.displayId || currentCase.id}</span> • Document details shown are limited to data returned by the backend.
           </p>
         </div>
 
@@ -80,9 +81,11 @@ export const EvidenceExplorer = () => {
           className="px-4 py-2 bg-[#294D6B] hover:bg-[#172D46] text-[#E8E4DC] text-xs font-semibold rounded-xl flex items-center gap-2 shadow-[0_2px_10px_rgba(41,77,107,0.25)] hover:shadow-[0_4px_16px_rgba(23,45,70,0.35)] transition-all self-start md:self-auto font-sans"
         >
           <Upload className="w-4 h-4" />
-          <span>Upload Supporting Record</span>
+          <span>Upload Supporting Document</span>
         </button>
       </div>
+
+      <CaseDataNotice dataErrors={currentCase.dataErrors} sources={['evidence']} />
 
       {/* Search and Filters */}
       <div className="bg-white/90 backdrop-blur-md border border-[#D8D2C6] rounded-2xl p-5 shadow-[0_4px_20px_rgba(23,45,70,0.05)] space-y-3 relative overflow-hidden">
@@ -93,7 +96,7 @@ export const EvidenceExplorer = () => {
             <Search className="w-4 h-4 text-[#8FAFC4] absolute left-3 top-2.5" />
             <input
               type="text"
-              placeholder="Search records by ID, title, source, or extracted text..."
+              placeholder="Search documents by ID, title, source, or extracted text..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full bg-[#F8F6F1] border border-[#D8D2C6] rounded-xl pl-9 pr-3 py-2 text-xs text-[#172D46] placeholder-[#8FAFC4] focus:outline-hidden focus:border-[#294D6B] focus:ring-1 focus:ring-[#294D6B]/30 transition-all font-mono"
@@ -107,7 +110,7 @@ export const EvidenceExplorer = () => {
               onChange={(e) => setTypeFilter(e.target.value)}
               className="w-full bg-[#F8F6F1] border border-[#D8D2C6] rounded-xl px-3 py-2 text-xs text-[#172D46] focus:outline-hidden focus:border-[#294D6B] focus:ring-1 focus:ring-[#294D6B]/30 transition-all font-sans font-medium"
             >
-              <option value="ALL">All Record Types</option>
+              <option value="ALL">All document types</option>
               {Array.from(new Set(evidenceList.map((item) => item.sourceType).filter(Boolean))).map((sourceType) => (
                 <option key={sourceType} value={sourceType}>{sourceType}</option>
               ))}
@@ -116,8 +119,8 @@ export const EvidenceExplorer = () => {
         </div>
 
         <div className="flex items-center justify-between text-[11px] text-[#5E7A91] font-mono pt-1 border-t border-[#E8E4DC]">
-          <span>SHOWING {filteredEvidence.length} OF {evidenceList.length} RECORDS</span>
-          <span className="text-[#294D6B] font-bold">INTEGRITY DETAILS SHOWN WHEN PROVIDED</span>
+          <span>SHOWING {filteredEvidence.length} OF {evidenceList.length} DOCUMENTS</span>
+          <span className="text-[#294D6B] font-bold">API-PROVIDED DETAILS ONLY</span>
         </div>
       </div>
 
@@ -126,8 +129,8 @@ export const EvidenceExplorer = () => {
         {filteredEvidence.length === 0 ? (
           <p className="col-span-full p-8 text-center text-xs text-[#5E7A91]">
             {evidenceList.length === 0
-              ? 'No supporting records were returned for this case.'
-              : 'No records match the current search or filter.'}
+              ? 'No supporting documents were returned for this patient history.'
+              : 'No documents match the current search or filter.'}
           </p>
         ) : filteredEvidence.map((item) => {
           return (
@@ -161,17 +164,13 @@ export const EvidenceExplorer = () => {
 
                 <div className="mt-3.5 space-y-1 text-[11px] font-mono border-t border-[#E8E4DC] pt-2.5">
                   <div className="flex items-center justify-between text-[#5E7A91]">
-                    <span className="text-[10px] font-semibold text-[#8FAFC4]">ACQUISITION:</span>
+                    <span className="text-[10px] font-semibold text-[#8FAFC4]">ADDED:</span>
                     <span className="text-[#172D46]">{item.timestamp}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-[#5E7A91]">
-                    <span className="text-[10px] font-semibold text-[#8FAFC4]">CLOCK DRIFT:</span>
-                    <span className="text-[#9B2C2C] font-bold">{item.clockDrift || 'Not provided'}</span>
                   </div>
                 </div>
 
                 <div className="mt-3">
-                  <span className="text-[10px] font-mono text-[#8FAFC4] block mb-1 font-semibold">LINKS TO CLAIMS:</span>
+                  <span className="text-[10px] font-mono text-[#8FAFC4] block mb-1 font-semibold">RELATED INFORMATION ITEMS:</span>
                   <div className="flex flex-wrap gap-1">
                     {(item.linkedClaims || []).length > 0 ? (
                       (item.linkedClaims || []).map((claimId) => (
@@ -183,21 +182,18 @@ export const EvidenceExplorer = () => {
                         </span>
                       ))
                     ) : (
-                      <span className="text-[10px] text-[#8FAFC4] italic font-sans">General case record</span>
+                      <span className="text-[10px] text-[#8FAFC4] italic font-sans">No related items returned</span>
                     )}
                   </div>
                 </div>
               </div>
 
-              <div className="mt-4 pt-3 border-t border-[#E8E4DC] flex items-center justify-between">
-                <span className="text-[10px] text-[#5E7A91] font-mono truncate max-w-[140px]" title={item.hash || 'Not provided'}>
-                  SHA-256: {item.hash ? `${item.hash.slice(0, 8)}...` : 'Not provided'}
-                </span>
+              <div className="mt-4 pt-3 border-t border-[#E8E4DC] flex justify-end">
                 <button
                   onClick={() => setSelectedEvidence(item)}
                   className="px-3 py-1.5 bg-white hover:bg-[#F8F6F1] text-[#294D6B] text-xs font-semibold rounded-xl border border-[#D8D2C6] hover:border-[#294D6B] transition-all shadow-2xs font-sans"
                 >
-                  Examine Item
+                  View Document Details
                 </button>
               </div>
             </div>
@@ -210,7 +206,7 @@ export const EvidenceExplorer = () => {
         <Modal
           isOpen={!!selectedEvidence}
           onClose={() => setSelectedEvidence(null)}
-          title={`Evidentiary Inspection: ${selectedEvidence.id}`}
+          title={`Supporting Document: ${selectedEvidence.id}`}
           subtitle={`${selectedEvidence.source} • ${selectedEvidence.sourceType}`}
           maxWidth="max-w-3xl"
         >
@@ -224,44 +220,10 @@ export const EvidenceExplorer = () => {
               <FileText className="w-10 h-10 text-[#8FAFC4] mb-2" />
               <span className="font-serif-clean font-bold text-base text-[#E8E4DC]">Preview unavailable</span>
               <span className="text-[11px] text-[#8FAFC4] font-mono mt-0.5">
-                This interface does not provide playback for uploaded files.
+                Document preview is not available in this interface.
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 font-mono text-[11px]">
-              <div className="p-3.5 bg-white border border-[#D8D2C6] rounded-xl shadow-2xs">
-                <div className="flex items-center gap-1.5 text-[#5E7A91] text-[10px] mb-1 font-semibold">
-                  <span>SHA-256 HASH</span>
-                </div>
-                <div className="text-[#294D6B] break-all select-all font-bold">{selectedEvidence.hash || 'Not provided'}</div>
-              </div>
-
-              <div className="p-3.5 bg-white border border-[#D8D2C6] rounded-xl shadow-2xs">
-                <div className="flex items-center gap-1.5 text-[#5E7A91] text-[10px] mb-1 font-semibold">
-                  <span>Clock drift</span>
-                </div>
-                <div className="text-[#9B2C2C] font-bold">{selectedEvidence.clockDrift || 'Not provided'}</div>
-              </div>
-            </div>
-
-            <div className="p-4 bg-[#F8F6F1] border border-[#D8D2C6] rounded-xl">
-              <span className="text-[10px] font-mono text-[#294D6B] uppercase tracking-wider block mb-2 font-bold">
-                Chain of Custody Ledger
-              </span>
-              <div className="space-y-2">
-                {(selectedEvidence.chainOfCustody || []).length === 0 ? (
-                  <p className="text-[11px] text-[#5E7A91]">Chain-of-custody details are not provided.</p>
-                ) : (selectedEvidence.chainOfCustody || []).map((log, i) => (
-                  <div key={i} className="flex items-center justify-between p-2.5 rounded-lg bg-white border border-[#D8D2C6] text-[11px] shadow-2xs">
-                    <div>
-                      <span className="font-semibold text-[#172D46]">{log.action}</span>
-                      <div className="text-[#5E7A91] text-[10px]">Actor: {log.actor}</div>
-                    </div>
-                    <span className="font-mono text-[#5E7A91]">{log.date}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
           </div>
         </Modal>
       )}
@@ -271,7 +233,7 @@ export const EvidenceExplorer = () => {
         <Modal
           isOpen={isUploadModalOpen}
           onClose={() => setIsUploadModalOpen(false)}
-          title="Upload Supporting Record"
+          title="Upload Supporting Document"
           subtitle="Only the file and title are stored by the current API."
           maxWidth="max-w-lg"
         >
@@ -283,7 +245,7 @@ export const EvidenceExplorer = () => {
             )}
 
             <div>
-              <label className="block text-[#172D46] font-semibold mb-1">Evidence Title</label>
+              <label className="block text-[#172D46] font-semibold mb-1">Document title</label>
               <input
                 type="text"
                 required
@@ -295,7 +257,7 @@ export const EvidenceExplorer = () => {
             </div>
 
             <div>
-              <label className="block text-[#172D46] font-semibold mb-1">Documentary / Physical File</label>
+              <label className="block text-[#172D46] font-semibold mb-1">File</label>
               <input
                 type="file"
                 required
@@ -317,7 +279,7 @@ export const EvidenceExplorer = () => {
                 disabled={uploading}
                 className="px-4 py-1.5 bg-[#294D6B] hover:bg-[#172D46] disabled:opacity-50 text-[#E8E4DC] font-semibold rounded-xl shadow-xs"
               >
-                {uploading ? 'Ingesting Record...' : 'Ingest Record'}
+                {uploading ? 'Uploading…' : 'Upload Document'}
               </button>
             </div>
           </form>

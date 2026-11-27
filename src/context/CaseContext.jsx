@@ -14,6 +14,11 @@ import {
 
 const CaseContext = createContext(null);
 
+function getApiErrorMessage(error) {
+  const detail = error.response?.data?.detail;
+  return typeof detail === 'string' ? detail : error.message || 'Request failed.';
+}
+
 const EMPTY_CASE = {
   id: '',
   displayId: 'NO ACTIVE CASE',
@@ -52,30 +57,22 @@ const EMPTY_CASE = {
   patientConsentRevoked: null,
   patientConsentScope: null,
   patientConsentExpiresAt: null,
+  dataErrors: {},
 };
 
 function normalizeCase(c) {
   if (!c) return EMPTY_CASE;
-  const isNumeric = typeof c.id === 'number';
-  const displayId = isNumeric ? `CASE-2026-${String(c.id).padStart(4, '0')}` : String(c.id);
+  const displayId = String(c.id);
 
   const statusMap = {
-    open: 'Pending Review',
-    in_progress: 'Active Investigation',
-    review: 'Verification Phase',
-    closed: 'Completed',
-    'Active Investigation': 'Active Investigation',
-    'Verification Phase': 'Verification Phase',
-    'Pending Review': 'Pending Review',
-    Completed: 'Completed',
+    open: 'Open',
+    in_progress: 'In progress',
+    review: 'Under review',
+    closed: 'Closed',
   };
   const normalizedStatus = statusMap[c.status] || c.status || 'Not provided';
 
-  const victimPseudonym =
-    c.victim?.username ||
-    c.victim?.full_name ||
-    'Not provided';
-  const victimDisplayId = c.victim_id ? `VIC-${c.victim_id}` : 'VIC-PROTECTED';
+  const victimPseudonym = c.victim?.username || 'Not provided';
   const leadInvestigator =
     c.investigator?.full_name ||
     (c.investigator_id ? `Investigator #${c.investigator_id}` : 'Unassigned');
@@ -97,7 +94,7 @@ function normalizeCase(c) {
     rawStatus: c.status,
     clearanceLevel: c.clearanceLevel || 'Not specified',
     priority: c.priority || 'Not provided',
-    victimId: victimDisplayId,
+    victimId: victimPseudonym,
     victimPseudonym,
     statements: c.statements || {
       raw: '',
@@ -119,6 +116,7 @@ function normalizeCase(c) {
     patientConsentRevoked: c.patient_consent_revoked ?? null,
     patientConsentScope: c.patient_consent_scope || null,
     patientConsentExpiresAt: c.patient_consent_expires_at || null,
+    dataErrors: c.dataErrors || {},
   };
 }
 
@@ -148,17 +146,26 @@ export const CaseProvider = ({ children }) => {
 
     let updated = { ...baseCase };
     const caseId = baseCase.id;
+    const dataErrors = {};
 
     try {
       // 1. Fetch Statements & Reconstructions
-      const stmtsResp = await statementsApi.getByCase(caseId).catch(() => ({ data: [] }));
-      const stmtsList = stmtsResp.data || [];
+      const stmtsResp = await statementsApi.getByCase(caseId).catch((error) => {
+        dataErrors.statements = getApiErrorMessage(error);
+        return { data: [] };
+      });
+      const stmtsList = (stmtsResp.data || []).filter(
+        (statement) => !statement.is_draft && statement.status !== 'draft'
+      );
 
       if (stmtsList.length > 0) {
         const latestStmt = stmtsList[stmtsList.length - 1];
         const reconsResp = await reconstructionApi
           .getForStatement(latestStmt.id)
-          .catch(() => ({ data: [] }));
+          .catch((error) => {
+            dataErrors.reconstructions = getApiErrorMessage(error);
+            return { data: [] };
+          });
         const reconsList = reconsResp.data || [];
         const latestRecon = reconsList[0] || null;
 
@@ -222,9 +229,18 @@ export const CaseProvider = ({ children }) => {
 
       // 2. Fetch Evidence, Claims & Verifications
       const [evResp, claimsResp, verResp] = await Promise.all([
-        evidenceApi.getByCase(caseId).catch(() => ({ data: { items: [] } })),
-        claimsApi.getByCase(caseId).catch(() => ({ data: { claims: [] } })),
-        verificationApi.getByCase(caseId).catch(() => ({ data: { verifications: [] } })),
+        evidenceApi.getByCase(caseId).catch((error) => {
+          dataErrors.evidence = getApiErrorMessage(error);
+          return { data: { items: [] } };
+        }),
+        claimsApi.getByCase(caseId).catch((error) => {
+          dataErrors.claims = getApiErrorMessage(error);
+          return { data: { claims: [] } };
+        }),
+        verificationApi.getByCase(caseId).catch((error) => {
+          dataErrors.verifications = getApiErrorMessage(error);
+          return { data: { verifications: [] } };
+        }),
       ]);
 
       const rawClaims = claimsResp.data?.claims || [];
@@ -251,17 +267,11 @@ export const CaseProvider = ({ children }) => {
             ? ev.extracted_text.slice(0, 220) + (ev.extracted_text.length > 220 ? '...' : '')
             : 'No extracted text available.',
           extractedText: ev.extracted_text || '',
-          custodyOfficer: ev.metadata_json?.custody_officer || 'Not provided',
           fileType: ev.file_type || 'Not provided',
           fileSize: ev.file_size ? `${Math.max(1, Math.round(ev.file_size / 1024))} KB` : 'Not provided',
           timestamp: createdDate,
           createdAt: ev.created_at,
-          clockDrift: ev.metadata_json?.clock_drift || null,
-          hash: ev.metadata_json?.sha256 || null,
           linkedClaims: linkedClaimIds,
-          chainOfCustody: Array.isArray(ev.metadata_json?.chain_of_custody)
-            ? ev.metadata_json.chain_of_custody
-            : [],
           downloadUrl: evidenceApi.downloadUrl(ev.id),
         };
       });
@@ -285,7 +295,6 @@ export const CaseProvider = ({ children }) => {
               ? 'Temporal Anchor'
               : 'Observation',
           status: normStatus,
-          confidence: ver?.confidence ?? null,
           explanation: ver?.explanation || null,
           reviewerNotes: ver?.reviewer_notes || null,
           isReviewed: ver?.is_reviewed ?? null,
@@ -296,12 +305,14 @@ export const CaseProvider = ({ children }) => {
           people: cl.people || [],
           locations: cl.locations || [],
           times: cl.times || [],
-          humanReviewRequired: ver?.human_review_required ?? null,
         };
       });
 
       // 4. Fetch Timeline
-      const tlResp = await timelineApi.getByCase(caseId).catch(() => ({ data: { events: [] } }));
+      const tlResp = await timelineApi.getByCase(caseId).catch((error) => {
+        dataErrors.timeline = getApiErrorMessage(error);
+        return { data: { events: [] } };
+      });
       const rawTimeline = tlResp.data?.events || [];
       updated.timeline = rawTimeline.map((ev) => {
         const timeStr =
@@ -326,13 +337,15 @@ export const CaseProvider = ({ children }) => {
             : `Event #${ev.id}`,
           clockUncertainty: ev.is_uncertain ? 'Approximate' : 'Not provided',
           syncDelta: null,
-          verified: ev.is_verified ?? null,
           precision: ev.time_precision || 'Not provided',
         };
       });
 
       // 5. Fetch Investigative Hypotheses (Root Cause Analysis)
-      const invResp = await investigationsApi.getByCase(caseId).catch(() => ({ data: { hypotheses: [] } }));
+      const invResp = await investigationsApi.getByCase(caseId).catch((error) => {
+        dataErrors.investigations = getApiErrorMessage(error);
+        return { data: { hypotheses: [] } };
+      });
       const rawHypotheses = invResp.data?.hypotheses || [];
       updated.rootCauses = rawHypotheses.map((h) => ({
         id: h.id,
@@ -419,9 +432,11 @@ export const CaseProvider = ({ children }) => {
       });
       updated.correlationData = { nodes, edges };
     } catch (err) {
+      dataErrors.details = getApiErrorMessage(err);
       console.warn('Could not fully enrich case details from API:', err);
     }
 
+    updated.dataErrors = dataErrors;
     return updated;
   }, []);
 

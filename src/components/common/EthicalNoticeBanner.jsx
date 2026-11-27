@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ShieldCheck, X, Sparkles } from 'lucide-react';
 
-export const EthicalNoticeBanner = ({ compact = false }) => {
+export const EthicalNoticeBanner = ({ compact = false, clinical = false }) => {
   const [dismissed, setDismissed] = useState(false);
 
   if (dismissed) return null;
@@ -12,7 +12,15 @@ export const EthicalNoticeBanner = ({ compact = false }) => {
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-[#294D6B] shrink-0" />
           <span className="font-sans text-xs">
-            <strong className="text-[#294D6B] font-semibold">Medico-Legal Integrity Standard:</strong> Algorithmic corroboration verifies objective telemetry and records. Patient-reported documentation; not a medical diagnosis or legal determination.
+            {clinical ? (
+              <>
+                <strong className="text-[#294D6B] font-semibold">Clinical Documentation Safeguard:</strong> AI-assisted reconstruction is a drafting aid, not a diagnosis or treatment recommendation. Patient approval is not clinical verification.
+              </>
+            ) : (
+              <>
+                <strong className="text-[#294D6B] font-semibold">Medico-Legal Integrity Standard:</strong> Algorithmic corroboration verifies objective telemetry and records. Patient-reported documentation; not a medical diagnosis or legal determination.
+              </>
+            )}
           </span>
         </div>
         <button
@@ -45,14 +53,32 @@ export const EthicalNoticeBanner = ({ compact = false }) => {
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="font-serif-clean text-base font-bold tracking-wide uppercase text-[#172D46] flex items-center gap-1.5">
-                <span>Evidentiary Integrity Standard &amp;</span>
-                <span className="text-[#294D6B]">Clinical Mandate</span>
+                {clinical ? (
+                  <>
+                    <span>Clinical Documentation</span>
+                    <span className="text-[#294D6B]">Safeguard</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Evidentiary Integrity Standard &amp;</span>
+                    <span className="text-[#294D6B]">Clinical Mandate</span>
+                  </>
+                )}
               </span>
               <Sparkles className="w-4 h-4 text-[#C5A77B]" />
             </div>
             <p className="font-sans text-xs text-[#5E7A91] mt-1.5 leading-relaxed">
-              Algorithmic claim verification evaluates objective corroboration or contradiction against independent multi-agency electronic telemetries (SCADA, CAD, CCTV, EMS, Hospital HL7).
-              <span className="text-[#172D46] font-semibold"> The platform strictly prohibits inferences regarding human psychological veracity or intent to deceive, and does NOT generate automated medical diagnoses or judicial findings.</span> Patient-reported documentation; not a medical diagnosis or legal determination. All conclusions remain with licensed human professionals.
+              {clinical ? (
+                <>
+                  AI-assisted reconstruction may help organize patient-reported information and surface missing details.
+                  <span className="text-[#172D46] font-semibold"> It does not determine credibility, diagnose conditions, recommend treatment, or clinically verify patient-approved content.</span> Clinical interpretation and decisions remain with qualified professionals.
+                </>
+              ) : (
+                <>
+                  Algorithmic claim verification evaluates objective corroboration or contradiction against independent multi-agency electronic telemetries (SCADA, CAD, CCTV, EMS, Hospital HL7).
+                  <span className="text-[#172D46] font-semibold"> The platform strictly prohibits inferences regarding human psychological veracity or intent to deceive, and does NOT generate automated medical diagnoses or judicial findings.</span> Patient-reported documentation; not a medical diagnosis or legal determination. All conclusions remain with licensed human professionals.
+                </>
+              )}
             </p>
           </div>
         </div>
