@@ -27,7 +27,7 @@ function getConsentScope(caseItem) {
     if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return 'Consent expired';
   }
   if (caseItem.patientConsentScope === 'approved_only') return 'Approved narratives only';
-  if (caseItem.patientConsentScope === 'all_submitted') return 'Submitted narratives';
+  if (caseItem.patientConsentScope === 'all_submitted') return 'Legacy sharing disabled';
   return 'Not provided';
 }
 

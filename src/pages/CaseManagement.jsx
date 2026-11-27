@@ -24,8 +24,10 @@ function consentFor(caseItem) {
       return { label: 'Expired', active: false, scope: '' };
     }
   }
-  const scope = caseItem.patientConsentScope === 'approved_only' ? 'Approved narratives only' : 'Submitted narratives';
-  return { label: 'Active', active: true, scope };
+  if (caseItem.patientConsentScope !== 'approved_only') {
+    return { label: 'Unavailable', active: false, scope: '' };
+  }
+  return { label: 'Active', active: true, scope: 'Approved narratives only' };
 }
 
 function formatDate(value) {

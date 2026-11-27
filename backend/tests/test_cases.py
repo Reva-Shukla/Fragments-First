@@ -8,6 +8,8 @@ def test_create_case_as_victim(client, victim_headers):
     data = resp.json()
     assert data["title"] == "Incident at Downtown Station"
     assert data["status"] == "open"
+    assert data["patient_consent_granted"] is False
+    assert data["patient_consent_scope"] == "none"
     assert "id" in data
 
 
@@ -55,14 +57,21 @@ def test_assign_investigator(client, investigator_headers, victim_headers):
     me_resp = client.get("/api/auth/me", headers=investigator_headers)
     inv_id = me_resp.json()["id"]
 
-    # Assign investigator
+    # Only the patient owner can assign a professional.
     assign_resp = client.put(
+        f"/api/cases/{case_id}/assign",
+        json={"investigator_id": inv_id},
+        headers=victim_headers
+    )
+    assert assign_resp.status_code == 200
+    assert assign_resp.json()["investigator_id"] == inv_id
+
+    denied = client.put(
         f"/api/cases/{case_id}/assign",
         json={"investigator_id": inv_id},
         headers=investigator_headers
     )
-    assert assign_resp.status_code == 200
-    assert assign_resp.json()["investigator_id"] == inv_id
+    assert denied.status_code == 403
 
 
 def test_unauthorized_case_access_prevented(client, victim_headers):

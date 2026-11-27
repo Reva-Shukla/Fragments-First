@@ -1,5 +1,4 @@
 import re
-from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, status, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -158,11 +157,17 @@ def get_demo_status():
     Returns whether LOCAL_DEMO_MODE is enabled on the server.
     Used by frontend login pages to determine whether to enable 'Explore Demo' buttons.
     """
-    if not settings.LOCAL_DEMO_MODE:
+    if settings.is_production or not settings.LOCAL_DEMO_MODE:
         return DemoStatusResponse(
             enabled=False,
             allowed_roles=[],
             message="Local demo mode is disabled in this environment."
+        )
+    if not settings.DEMO_VICTIM_PASSWORD or not settings.DEMO_INVESTIGATOR_PASSWORD:
+        return DemoStatusResponse(
+            enabled=False,
+            allowed_roles=[],
+            message="Local demo account passwords are not configured."
         )
     return DemoStatusResponse(
         enabled=True,
@@ -186,10 +191,15 @@ def create_demo_session(
     - Disallows arbitrary user impersonation.
     - Ensures demo dataset is seeded and intact.
     """
-    if not settings.LOCAL_DEMO_MODE:
+    if settings.is_production or not settings.LOCAL_DEMO_MODE:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Local demo mode is disabled in this environment."
+        )
+    if not settings.DEMO_VICTIM_PASSWORD or not settings.DEMO_INVESTIGATOR_PASSWORD:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Local demo account passwords are not configured.",
         )
 
     if payload.role == "victim":

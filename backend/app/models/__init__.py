@@ -9,6 +9,7 @@ from app.models.timeline import Event
 from app.models.investigation import Investigation
 from app.models.report import Report
 from app.models.audit_log import AuditLog
+from app.models.consent_receipt import ConsentReceipt
 
 __all__ = [
     "User",
@@ -22,4 +23,5 @@ __all__ = [
     "Investigation",
     "Report",
     "AuditLog",
+    "ConsentReceipt",
 ]

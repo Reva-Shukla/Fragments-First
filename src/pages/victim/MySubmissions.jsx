@@ -195,7 +195,7 @@ export default function MySubmissions() {
         <h1 className="page-header-title">My Submissions</h1>
         <p className="page-header-subtitle">
           Review your health narratives and continue a private draft when you are ready.
-          Drafts are excluded from assigned-professional sharing; administrators may have broader access. Submitted narratives are available to assigned professionals only when the health history's consent settings allow access.
+          Drafts remain private. Submitted narratives are available to assigned professionals only when active consent, assignment, and patient approval requirements are met.
         </p>
       </div>
 
@@ -245,7 +245,7 @@ export default function MySubmissions() {
             {loadError
               ? 'Some records could not be retrieved. Retry before treating this list as complete.'
               : activeTab === 'drafts'
-              ? "You haven't saved any drafts. Drafts are excluded from assigned-professional sharing; administrators may have broader access."
+              ? "You haven't saved any drafts. Drafts remain private and are not shared with assigned professionals."
               : activeTab === 'submitted'
               ? "You haven't submitted any narratives yet. You can submit when you feel completely ready."
               : "You haven't documented any narratives yet. There is no rush — take your time."}

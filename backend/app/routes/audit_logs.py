@@ -10,6 +10,7 @@ from app.models.audit_log import AuditLog
 from app.models.case import Case
 from app.models.user import User
 from app.routes.deps import is_case_accessible
+from app.core.audit import create_audit_log
 
 router = APIRouter(prefix="/audit-logs", tags=["Audit Logs"])
 
@@ -38,32 +39,39 @@ def list_audit_logs(
 ):
     """
     Retrieves chronological, tamper-evident audit logs.
-    - Admins can query all logs across the platform.
-    - Investigators can query logs associated with their assigned, patient-authorized cases or general activity.
+    Professionals can view only their own access-decision events for currently accessible cases.
     """
-    query = db.query(AuditLog)
+    if current_user.role != "investigator":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrators do not receive patient audit-log access.",
+        )
+    query = db.query(AuditLog).filter(
+        AuditLog.action.in_(("DATA_ACCESS_ALLOWED", "DATA_ACCESS_DENIED", "CONSENT_EXPIRED")),
+        AuditLog.target_type == "Case",
+        AuditLog.user_id == current_user.id,
+    )
 
-    if current_user.role == "investigator":
-        # Find cases assigned to investigator with valid consent
-        assigned = db.query(Case).filter(Case.investigator_id == current_user.id).all()
-        accessible_case_ids = [c.id for c in assigned if is_case_accessible(c, current_user)]
+    assigned = db.query(Case).filter(Case.investigator_id == current_user.id).all()
+    accessible_case_ids = [c.id for c in assigned if is_case_accessible(c, current_user)]
 
-        if case_id is not None:
-            if case_id not in accessible_case_ids:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Access denied: Cannot query audit logs for an unassigned or unauthorized case."
-                )
-            query = query.filter(AuditLog.target_type == "Case", AuditLog.target_id == case_id)
-        else:
-            # Return logs where target is an assigned case OR action was by investigator
-            query = query.filter(
-                (AuditLog.user_id == current_user.id) |
-                ((AuditLog.target_type == "Case") & (AuditLog.target_id.in_(accessible_case_ids)))
+    if case_id is not None:
+        if case_id not in accessible_case_ids:
+            create_audit_log(
+                db=db,
+                action="AUDIT_LOG_ACCESS_DENIED",
+                target_type="Case",
+                target_id=case_id,
+                user_id=current_user.id,
+                details="Audit-log access denied for an inaccessible case.",
             )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Access denied: this case is not currently accessible.",
+            )
+        query = query.filter(AuditLog.target_id == case_id)
     else:
-        if case_id is not None:
-            query = query.filter(AuditLog.target_type == "Case", AuditLog.target_id == case_id)
+        query = query.filter(AuditLog.target_id.in_(accessible_case_ids))
 
     logs = query.order_by(AuditLog.timestamp.desc()).limit(limit).all()
 
@@ -75,11 +83,11 @@ def list_audit_logs(
             action=log.action,
             target_type=log.target_type,
             target_id=log.target_id,
-            details=log.details,
-            ip_address=log.ip_address,
+            details=log.details if log.action.startswith("DATA_ACCESS_") else "Consent expired.",
+            ip_address=None,
             timestamp=log.timestamp,
-            user_email=log.user.email if log.user else "system@fragmentsfirst.org",
-            user_role=log.user.role if log.user else "system"
+            user_email=None,
+            user_role=log.user.role if log.user and log.user.role == "investigator" else "system"
         )
         result.append(item)
 

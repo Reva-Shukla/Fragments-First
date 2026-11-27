@@ -1,5 +1,5 @@
 import os
-from typing import List, Optional
+from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
@@ -17,7 +17,7 @@ from app.schemas.evidence import (
 )
 from app.utils.file_storage import save_upload_file
 from app.utils.text_extraction import extract_file_content
-from app.routes.deps import check_case_access
+from app.routes.deps import require_patient_owner
 
 router = APIRouter(prefix="/evidence", tags=["Evidence Management"])
 
@@ -29,7 +29,7 @@ def upload_evidence(
     title: Optional[str] = Form(None),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles(["investigator", "admin"]))
+    current_user: User = Depends(require_roles(["victim"]))
 ):
     """
     Uploads documentary or physical evidence (PDF, DOCX, TXT, image, audio) for a case.
@@ -39,7 +39,7 @@ def upload_evidence(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
-    check_case_access(case, current_user, write_access=True)
+    require_patient_owner(case, current_user, "Evidence")
 
     # Save to secure storage
     file_path, original_filename, file_type, file_size = save_upload_file(file, case_id)
@@ -87,7 +87,7 @@ def get_case_evidence(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
-    check_case_access(case, current_user)
+    require_patient_owner(case, current_user, "Evidence")
 
     items = db.query(Evidence).filter(Evidence.case_id == case_id).order_by(Evidence.created_at.desc()).all()
     return EvidenceListResponse(
@@ -108,7 +108,7 @@ def get_evidence(
     if not evidence:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
 
-    check_case_access(evidence.case, current_user)
+    require_patient_owner(evidence.case, current_user, "Evidence", evidence.id)
     return evidence
 
 
@@ -124,7 +124,7 @@ def download_evidence(
     if not evidence:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
 
-    check_case_access(evidence.case, current_user)
+    require_patient_owner(evidence.case, current_user, "Evidence", evidence.id)
 
     if not os.path.exists(evidence.file_path):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Physical file missing from storage")
@@ -150,14 +150,14 @@ def download_evidence(
 def reextract_evidence(
     evidence_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles(["investigator", "admin"]))
+    current_user: User = Depends(require_roles(["victim"]))
 ):
     """Triggers re-extraction of text and metadata from the stored evidence file."""
     evidence = db.query(Evidence).filter(Evidence.id == evidence_id).first()
     if not evidence:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence not found")
 
-    check_case_access(evidence.case, current_user, write_access=True)
+    require_patient_owner(evidence.case, current_user, "Evidence", evidence.id)
 
     extracted_text, metadata = extract_file_content(evidence.file_path, evidence.file_type)
     evidence.extracted_text = extracted_text

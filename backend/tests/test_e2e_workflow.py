@@ -5,11 +5,7 @@ Validates the complete 17-step user journey from Phase A using fictional medico-
 
 import uuid
 from datetime import datetime, timezone, timedelta
-import pytest
 from app.models.user import User
-from app.models.case import Case
-from app.models.statement import Statement
-from app.models.reconstruction import Reconstruction
 from app.database.session import SessionLocal
 
 
@@ -46,9 +42,6 @@ def test_complete_patient_to_professional_e2e_journey(client, investigator_token
     case_payload = {
         "title": "Adverse Clinical Reaction & Emergency Transfer Chronology",
         "description": "Patient account documenting acute allergic reaction following clinic visit.",
-        "patient_consent_granted": False,
-        "patient_consent_revoked": False,
-        "patient_consent_scope": "none"
     }
     case_resp = client.post("/api/cases", json=case_payload, headers=patient_headers)
     assert case_resp.status_code == 201, f"Case creation failed: {case_resp.text}"

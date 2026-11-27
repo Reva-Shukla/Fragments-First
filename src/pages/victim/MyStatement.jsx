@@ -38,6 +38,7 @@ function getConsentState(caseItem) {
   ) {
     return 'private';
   }
+  if (caseItem.patient_consent_scope !== 'approved_only') return 'unavailable';
   if (caseItem.patient_consent_expires_at) {
     const expiresAt = new Date(caseItem.patient_consent_expires_at).getTime();
     if (!Number.isFinite(expiresAt)) return 'unavailable';
@@ -77,8 +78,6 @@ export default function MyStatement() {
 
   const selectedCase = cases.find((caseItem) => String(caseItem.id) === String(selectedCaseId));
   const selectedConsentState = getConsentState(selectedCase);
-  const allSubmittedConsentActive =
-    selectedConsentState === 'active' && selectedCase?.patient_consent_scope === 'all_submitted';
 
   const handleVoiceDirtyChange = useCallback((isDirty) => {
     setVoiceDirty(isDirty);
@@ -150,9 +149,6 @@ export default function MyStatement() {
       const { data } = await casesApi.create({
         title: `My Health History — ${new Date().toLocaleDateString()}`,
         description: CASE_DESCRIPTION,
-        patient_consent_granted: false,
-        patient_consent_revoked: false,
-        patient_consent_scope: 'approved_only',
       });
       if (!data?.id) throw new Error('The server did not confirm creation of a health history record.');
       setCases((prev) => [...prev, data]);
@@ -176,7 +172,7 @@ export default function MyStatement() {
         throw new Error('The server did not confirm that this narrative was saved as a private draft.');
       }
       setActiveDraftId(data.id);
-      toast('Draft saved. It is excluded from assigned-professional sharing; administrators may have broader system access.', 'success');
+      toast('Draft saved privately. It is not shared with assigned professionals.', 'success');
       return true;
     } catch (err) {
       toast(err.response?.data?.detail || err.message || 'Could not save draft.', 'error');
@@ -189,13 +185,6 @@ export default function MyStatement() {
   const handleSubmit = async (overrideText) => {
     const content = (typeof overrideText === 'string' ? overrideText : text).trim();
     if (!content) { toast('Please write something first.', 'info'); return false; }
-    if (allSubmittedConsentActive) {
-      toast(
-        'This record currently allows sharing of all submitted narratives. Revoke that consent or change its scope before submitting if you want to review this narrative before sharing.',
-        'error',
-      );
-      return false;
-    }
     if (selectedCase && selectedConsentState === 'unavailable') {
       toast('Sharing status is unavailable. Reload your records before submitting.', 'error');
       return false;
@@ -367,7 +356,7 @@ export default function MyStatement() {
 
           {activeDraftId && (
             <div className="notice notice-cerulean mb-4" role="status">
-              Continuing private draft {activeDraftId}. It is excluded from assigned-professional sharing; administrators may have broader system access.
+              Continuing private draft {activeDraftId}. It is not shared with assigned professionals.
             </div>
           )}
 
@@ -390,17 +379,9 @@ export default function MyStatement() {
             </div>
           )}
 
-          {selectedCase && selectedConsentState === 'active' && selectedCase.patient_consent_scope === 'all_submitted' && (
-            <div role="alert" className="notice notice-rose mb-5">
-              The current API allows assigned professionals to access submitted narratives under this scope. This page pauses submission so you can revoke existing consent or switch to approved-only in{' '}
-              <Link to={`${basePrefix}/receipts`} className="font-semibold underline">Manage Consent</Link>.
-              {' '}This form does not replace backend access controls.
-            </div>
-          )}
-
           {selectedCase && selectedConsentState === 'active' && selectedCase.patient_consent_scope === 'approved_only' && (
             <div className="notice notice-muted mb-5">
-              Approved-only sharing is already active for this health history. The backend limits professional access to patient-approved narratives and reconstructions.
+              Approved-only sharing is active for this health history. Professionals need an assignment and active consent to access each patient-approved narrative and reconstruction.
             </div>
           )}
 
@@ -524,7 +505,6 @@ export default function MyStatement() {
                   loadingCases ||
                   loadingDraft ||
                   Boolean(casesError) ||
-                  allSubmittedConsentActive ||
                   Boolean(selectedCase && selectedConsentState === 'unavailable')
                 }
               >
@@ -534,7 +514,7 @@ export default function MyStatement() {
             </div>
 
             <p className="form-hint mt-3">
-              Saving a draft excludes it from assigned-professional sharing. Platform administrators may have broader access. Submitting makes it eligible for assigned-professional access according to the health history's backend-enforced consent and assignment settings.
+              Drafts remain private. Submission alone does not share a narrative; access requires active consent, an assignment, and patient approval of the narrative and its reconstruction.
             </p>
           </div>
 
@@ -589,16 +569,11 @@ export default function MyStatement() {
               <span>
                 Approved-only sharing is already active. If you approve an AI reconstruction, it may become available under that existing permission.
               </span>
-            ) : selectedConsentState === 'active' && selectedCase?.patient_consent_scope === 'all_submitted' ? (
-              <span>
-                Current consent permits access to submitted narratives. Review the sharing scope in{' '}
-                <Link to={`${basePrefix}/receipts`} className="font-semibold underline">Manage Consent</Link>.
-              </span>
             ) : selectedConsentState === 'unavailable' ? (
               <span>Current sharing status is unavailable. Check Manage Consent before relying on who can access this submission.</span>
             ) : (
               <span>
-              No active assigned-professional consent is recorded for this health history; administrators may have broader access. Patient approval alone does not grant assigned-professional access.{' '}
+              No active assigned-professional consent is recorded for this health history. Patient approval alone does not grant assigned-professional access.{' '}
                 <Link to={`${basePrefix}/receipts`} className="font-semibold underline">Manage Consent</Link>
                 {' '}after you have reviewed the reconstruction.
               </span>

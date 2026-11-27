@@ -93,15 +93,14 @@ export default function PrivacyIdentity() {
           <h2 className="section-title mb-0">Narrative Access &amp; Sharing</h2>
         </div>
         <ul className="info-list text-xs space-y-2">
-          <li>Assigned professionals may access submitted narratives when the health history has active consent and an assignment. The consent scope determines which records are available.</li>
-          <li>Drafts are excluded from assigned-professional sharing.</li>
-          <li>Platform administrators may have broader system access, including access beyond assigned-professional sharing rules.</li>
+          <li>Assigned professionals may access only patient-approved narrative and reconstruction versions when the health history has active consent and the professional is assigned.</li>
+          <li>Drafts and unapproved revisions remain private. Consent grants are versioned, and access decisions are recorded.</li>
           <li>Patient approval records your review of an AI-assisted reconstruction; it does not mean the content was clinically verified.</li>
         </ul>
         <div className="notice notice-muted mt-4">
           <strong className="text-xs text-[#172D46]">About draft access:</strong>
           <span className="text-xs text-[#5E7A91] block mt-0.5">
-            Drafts are excluded from assigned-professional sharing, but this page is not a complete system-access or audit log.
+            Consent applies to assigned-professional access through the application; access to underlying infrastructure is governed separately.
           </span>
         </div>
       </div>

@@ -20,7 +20,7 @@ from app.models.user import User
 from app.schemas.report import ReportGenerateRequest, ReportResponse
 from app.services.report_service import report_service
 from app.services.contradiction_service import contradiction_service
-from app.routes.deps import check_case_access
+from app.routes.deps import require_patient_owner
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
 
@@ -41,7 +41,7 @@ def generate_report(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
-    check_case_access(case, current_user, write_access=True)
+    require_patient_owner(case, current_user, "Report")
 
     # Gather case entities
     statements = db.query(Statement).filter(Statement.case_id == case.id).all()
@@ -162,7 +162,7 @@ def get_case_reports(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
-    check_case_access(case, current_user)
+    require_patient_owner(case, current_user, "Report")
 
     reports = db.query(Report).filter(Report.case_id == case_id).order_by(Report.created_at.desc()).all()
     base_url = str(request.base_url).rstrip("/")
@@ -195,7 +195,7 @@ def download_report(
     if not report:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not found")
 
-    check_case_access(report.case, current_user)
+    require_patient_owner(report.case, current_user, "Report", report.id)
 
     if not os.path.exists(report.file_path):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Physical PDF report file not found on disk")

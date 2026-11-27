@@ -6,7 +6,10 @@ from app.core.config import settings
 from app.core.security import get_current_user, require_roles
 from app.database.session import get_db
 from app.models.user import User
+from app.models.case import Case
 from app.schemas.user import UserResponse
+from app.routes.deps import check_case_access
+from app.core.audit import create_audit_log
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -39,7 +42,7 @@ def list_users(
     current_user: User = Depends(require_roles(["investigator", "admin"]))
 ):
     """Lists registered users (Investigator and Admin only), keeping demo accounts isolated."""
-    query = db.query(User)
+    query = db.query(User).filter(User.role != "victim")
     if current_user.role != "admin" and not _is_demo_email(current_user.email):
         query = query.filter(~User.email.in_([settings.DEMO_VICTIM_EMAIL, settings.DEMO_INVESTIGATOR_EMAIL]))
     elif _is_demo_email(current_user.email):
@@ -54,12 +57,45 @@ def get_user(
     current_user: User = Depends(get_current_user)
 ):
     """Gets user profile by ID with RBAC check."""
-    if current_user.role == "victim" and current_user.id != user_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not authorized to view this user's profile."
-        )
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    if user.role == "victim" and user.id != current_user.id:
+        if current_user.role != "investigator":
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Patient profiles are owner-only.")
+        cases = db.query(Case).filter(
+            Case.victim_id == user.id,
+            Case.investigator_id == current_user.id,
+        ).all()
+        accessible = False
+        for case in cases:
+            try:
+                check_case_access(case, current_user, resource_type="User", resource_id=user.id)
+                accessible = True
+                break
+            except HTTPException as exc:
+                if exc.status_code == status.HTTP_403_FORBIDDEN:
+                    continue
+                raise
+        if not accessible:
+            create_audit_log(
+                db=db,
+                action="PATIENT_PROFILE_ACCESS_DENIED",
+                target_type="User",
+                target_id=user.id,
+                user_id=current_user.id,
+                details="Patient profile access denied; no currently accessible assigned history.",
+            )
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Patient profile access is not authorized.")
+        alias = user.username or f"Patient-{user.id}"
+        return UserResponse(
+            id=user.id,
+            email=f"patient-{user.id}@fragmentsfirst.org",
+            full_name=alias,
+            username=user.username,
+            role="victim",
+            is_active=user.is_active,
+            created_at=user.created_at,
+            updated_at=user.updated_at,
+        )
     return user

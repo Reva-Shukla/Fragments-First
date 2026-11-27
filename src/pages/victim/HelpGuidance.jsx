@@ -17,8 +17,8 @@ const SECTIONS = [
     items: [
       'Describe health concerns, symptoms, care, or experiences in your own words. Fragments, incomplete notes, approximate times, and uncertainty are welcome.',
       'Drafts can be updated before submission. Submitted narratives remain separate from AI-assisted reconstructions.',
-      'Drafts are excluded from assigned-professional sharing. Platform administrators may have broader system access.',
-      'Assigned-professional access to submitted narratives depends on active consent, its sharing scope, and an assignment. Review these settings before submitting.',
+      'Drafts and unapproved revisions remain private and are not shared with assigned professionals.',
+      'Assigned-professional access requires active, versioned consent, an assignment, and patient approval of each narrative and reconstruction.',
       'You can pause and return when you feel ready.',
     ],
   },
@@ -28,7 +28,7 @@ const SECTIONS = [
     color: '#294D6B',
     items: [
       'Your submitted narrative is associated with a health history in your account.',
-      'Assigned professionals may access submitted narratives when active consent and an assignment are in place. The consent scope determines which records are available.',
+      'Assigned professionals may access only patient-approved narratives and reconstruction versions when active consent and an assignment are in place.',
       'An AI-assisted reconstruction may be available alongside the original narrative. Review it for errors, omissions, and uncertainty.',
       'Patient approval records your review; it is not clinical verification.',
       'Use the available review or correction options if you want changes to a reconstruction.',
@@ -53,7 +53,7 @@ const SECTIONS = [
     items: [
       'The platform is not a substitute for clinical assessment, diagnosis, triage, or treatment advice.',
       'A patient-approved reconstruction is not a clinically verified record.',
-      'A reconstruction may be shared under the health history consent scope; an all-submitted scope can allow access before patient approval.',
+      'A reconstruction is available to an assigned professional only after patient approval and with active sharing consent.',
     ],
   },
   {
@@ -85,7 +85,7 @@ export default function HelpGuidance() {
           <div className="text-xs leading-relaxed">
             <strong className="text-[#172D46] font-semibold text-sm">Your sharing settings matter.</strong>
             <p className="text-[#5E7A91] mt-0.5 mb-0">
-              Review the consent scope for each health history. Assigned-professional access requires active consent and an assignment; platform administrators may have broader access. There is no time limit or penalty for pausing.
+              Review the sharing settings for each health history. Assigned-professional access requires active consent, an assignment, and patient approval. There is no time limit or penalty for pausing.
             </p>
           </div>
         </div>

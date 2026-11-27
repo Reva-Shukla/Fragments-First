@@ -1,6 +1,7 @@
 import os
 import sys
 from pathlib import Path
+from secrets import token_urlsafe
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -26,6 +27,8 @@ from app.core.config import settings
 # Force demo mode and test secret
 settings.DATABASE_URL = f"sqlite:///{TEST_DB_FILE}"
 settings.DEMO_MODE = True
+settings.DEMO_VICTIM_PASSWORD = token_urlsafe(32)
+settings.DEMO_INVESTIGATOR_PASSWORD = token_urlsafe(32)
 settings.SECRET_KEY = "test_secret_key_for_unit_tests_32_characters"
 
 test_engine = create_engine(

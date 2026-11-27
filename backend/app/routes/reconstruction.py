@@ -17,9 +17,16 @@ from app.schemas.reconstruction import (
     ReconstructionResponse
 )
 from app.services.reconstruction_service import reconstruction_service
-from app.routes.deps import check_case_access
+from app.routes.deps import check_case_access, check_statement_access, check_reconstruction_access
 
 router = APIRouter(prefix="/reconstruction", tags=["Statement Reconstruction"])
+
+
+def _serialize_reconstruction(reconstruction: Reconstruction, current_user: User) -> ReconstructionResponse:
+    response = ReconstructionResponse.model_validate(reconstruction)
+    if current_user.role == "investigator":
+        response.victim_feedback = None
+    return response
 
 
 @router.post("/submit", response_model=ReconstructionResponse, status_code=status.HTTP_201_CREATED)
@@ -39,16 +46,10 @@ def submit_for_reconstruction(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Statement not found")
 
     check_case_access(statement.case, current_user)
-    if (statement.is_draft or statement.status == "draft") and current_user.role != "admin" and current_user.id != statement.victim_id:
+    if current_user.role != "victim" or current_user.id != statement.victim_id or current_user.id != statement.case.victim_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Draft statements are private and accessible only to the author."
-        )
-
-    if current_user.role == "investigator":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access denied: Only the patient author can submit narratives for AI reconstruction."
+            detail="Only the patient owner can submit a narrative for reconstruction."
         )
 
     # Perform AI reconstruction (if live AI fails, raises LLMServiceError before touching DB)
@@ -99,17 +100,24 @@ def get_case_reconstructions(
 
     check_case_access(case, current_user)
 
-    query = db.query(Reconstruction).join(Statement, Reconstruction.statement_id == Statement.id).filter(
-        Reconstruction.case_id == case_id
+    query = db.query(Reconstruction).join(
+        Statement,
+        Reconstruction.statement_id == Statement.id,
+    ).filter(
+        Reconstruction.case_id == case_id,
+        Reconstruction.statement_id == Statement.id,
+        Statement.case_id == case_id,
+        Statement.victim_id == case.victim_id,
     )
     if current_user.role == "investigator":
-        query = query.filter(Statement.is_draft == False, Statement.status != "draft")
-        if getattr(case, "patient_consent_scope", "all_submitted") == "approved_only":
-            query = query.filter(Reconstruction.is_approved == True)
-    elif current_user.role != "admin" and current_user.id != case.victim_id:
-        query = query.filter(Statement.is_draft == False, Statement.status != "draft")
+        query = query.filter(
+            Statement.is_draft.is_(False),
+            Statement.status == "approved",
+            Reconstruction.is_approved.is_(True),
+        )
 
-    return query.order_by(Reconstruction.created_at.desc()).all()
+    reconstructions = query.order_by(Reconstruction.created_at.desc()).all()
+    return [_serialize_reconstruction(item, current_user) for item in reconstructions]
 
 
 @router.get("/{reconstruction_id}", response_model=ReconstructionResponse)
@@ -123,16 +131,9 @@ def get_reconstruction(
     if not reconstruction:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reconstruction not found")
 
-    check_case_access(reconstruction.statement.case, current_user)
+    check_reconstruction_access(reconstruction, current_user)
 
-    if current_user.role == "investigator":
-        if getattr(reconstruction.statement.case, "patient_consent_scope", "all_submitted") == "approved_only" and not reconstruction.is_approved:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Access denied: Only patient-approved reconstructions are disclosed under current consent scope."
-            )
-
-    return reconstruction
+    return _serialize_reconstruction(reconstruction, current_user)
 
 
 @router.get("/statement/{statement_id}", response_model=List[ReconstructionResponse])
@@ -146,15 +147,17 @@ def get_statement_reconstructions(
     if not statement:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Statement not found")
 
-    check_case_access(statement.case, current_user)
+    check_statement_access(statement, current_user)
 
-    query = db.query(Reconstruction).filter(Reconstruction.statement_id == statement_id)
+    query = db.query(Reconstruction).filter(
+        Reconstruction.statement_id == statement_id,
+        Reconstruction.case_id == statement.case_id,
+    )
     if current_user.role == "investigator":
-        if getattr(statement.case, "patient_consent_scope", "all_submitted") == "approved_only":
-            query = query.filter(Reconstruction.is_approved == True)
+        query = query.filter(Reconstruction.is_approved.is_(True))
 
     reconstructions = query.order_by(Reconstruction.created_at.desc()).all()
-    return reconstructions
+    return [_serialize_reconstruction(item, current_user) for item in reconstructions]
 
 
 @router.post("/{reconstruction_id}/approve", response_model=ReconstructionResponse)
@@ -177,7 +180,7 @@ def approve_reconstruction(
     case = reconstruction.statement.case
     check_case_access(case, current_user, write_access=True)
 
-    if current_user.role == "investigator" or (current_user.role != "admin" and current_user.id != reconstruction.statement.victim_id):
+    if current_user.role != "victim" or current_user.id != reconstruction.statement.victim_id or case.victim_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied: Only the patient author can approve or reject narrative reconstructions."
@@ -188,6 +191,19 @@ def approve_reconstruction(
     if approval.is_approved:
         reconstruction.approved_at = datetime.now(timezone.utc)
         reconstruction.statement.status = "approved"
+    else:
+        reconstruction.approved_at = None
+        another_approved = (
+            db.query(Reconstruction.id)
+            .filter(
+                Reconstruction.statement_id == reconstruction.statement_id,
+                Reconstruction.id != reconstruction.id,
+                Reconstruction.is_approved.is_(True),
+            )
+            .first()
+        )
+        if not another_approved:
+            reconstruction.statement.status = "submitted"
 
     db.commit()
     db.refresh(reconstruction)
@@ -225,7 +241,7 @@ def request_reconstruction_correction(
     statement = old_recon.statement
     check_case_access(statement.case, current_user, write_access=True)
 
-    if current_user.role == "investigator" or (current_user.role != "admin" and current_user.id != statement.victim_id):
+    if current_user.role != "victim" or current_user.id != statement.victim_id or statement.case.victim_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Access denied: Only the patient author can request corrections to narrative reconstructions."

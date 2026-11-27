@@ -66,6 +66,7 @@ function getSharingState(caseItem) {
   ) {
     return 'inactive';
   }
+  if (caseItem.patient_consent_scope !== 'approved_only') return 'unavailable';
   if (caseItem.patient_consent_expires_at) {
     const expiresAt = new Date(caseItem.patient_consent_expires_at).getTime();
     if (!Number.isFinite(expiresAt)) return 'unavailable';
@@ -546,7 +547,7 @@ export default function VictimDashboard() {
               <div className="victim-mini-kicker">PRIVACY &amp; CONSENT</div>
               <h2 className="section-title mb-2">Consent-Controlled Access</h2>
               <p className="text-[13.5px] text-[#40566B] leading-relaxed mb-4">
-                Drafts are excluded from assigned-professional sharing; administrators may have broader access. Submitted narratives follow each health history's backend-enforced consent and assignment settings.
+                Drafts remain private. Assigned professionals require an active, versioned consent, an assignment, and patient approval of each shared narrative and reconstruction.
               </p>
               <div className="text-xs text-[#40566B] space-y-1 mb-4" aria-live="polite">
                 <p className="m-0">

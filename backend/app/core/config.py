@@ -1,8 +1,9 @@
 import os
+import json
 from pathlib import Path
-from typing import List, Union
-from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from typing import Annotated, List, Union
+from pydantic import field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -10,12 +11,13 @@ BACKEND_ENV_FILE = BACKEND_DIR / ".env"
 
 
 class Settings(BaseSettings):
+    APP_ENV: str = "development"
     PROJECT_NAME: str = "Fragment First API"
     VERSION: str = "1.0.0"
     API_V1_STR: str = "/api"
     
     # Security
-    SECRET_KEY: str = "fragment_first_super_secret_jwt_key_2025_prod_dev_hash"
+    SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
     
@@ -45,17 +47,17 @@ class Settings(BaseSettings):
     # Disabled by default; unavailable in production unless explicitly enabled via LOCAL_DEMO_MODE=true
     LOCAL_DEMO_MODE: bool = False
     DEMO_VICTIM_EMAIL: str = "patient.demo@example.com"
-    DEMO_VICTIM_PASSWORD: str = "DemoVictim2026!"
+    DEMO_VICTIM_PASSWORD: str = ""
     DEMO_VICTIM_USERNAME: str = "SafeHarbor_42"
     DEMO_VICTIM_NAME: str = "Synthetic Patient Demo"
 
     DEMO_INVESTIGATOR_EMAIL: str = "professional.demo@example.com"
-    DEMO_INVESTIGATOR_PASSWORD: str = "DemoInvestigator2026!"
+    DEMO_INVESTIGATOR_PASSWORD: str = ""
     DEMO_INVESTIGATOR_USERNAME: str = "ClinicalReviewerDemo"
     DEMO_INVESTIGATOR_NAME: str = "Clinical Reviewer Demo"
     
     # CORS
-    FRONTEND_ORIGINS: Union[List[str], str] = [
+    FRONTEND_ORIGINS: Annotated[Union[List[str], str], NoDecode] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:3000",
@@ -70,11 +72,69 @@ class Settings(BaseSettings):
     @field_validator("FRONTEND_ORIGINS", mode="before")
     @classmethod
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
-        if isinstance(v, str) and not v.startswith("["):
-            return [i.strip() for i in v.split(",") if i.strip()]
+        if isinstance(v, str):
+            if v.startswith("["):
+                try:
+                    v = json.loads(v)
+                except json.JSONDecodeError as exc:
+                    raise ValueError("FRONTEND_ORIGINS must be a comma-separated list or JSON array.") from exc
+            else:
+                v = [i.strip() for i in v.split(",") if i.strip()]
         elif isinstance(v, list):
-            return v
-        return ["http://localhost:5173", "http://127.0.0.1:5173"]
+            pass
+        else:
+            raise ValueError("FRONTEND_ORIGINS must be a list of HTTP(S) origins.")
+
+        if not v or not all(isinstance(origin, str) and origin.strip() for origin in v):
+            raise ValueError("FRONTEND_ORIGINS must contain at least one non-empty origin.")
+        return [origin.strip().rstrip("/") for origin in v]
+
+    @model_validator(mode="after")
+    def validate_security_configuration(self):
+        production = self.APP_ENV.strip().lower() in {"prod", "production"}
+        if self.APP_ENV.strip().lower() not in {"dev", "development", "test", "prod", "production"}:
+            raise ValueError("APP_ENV must be development, test, or production.")
+        if production:
+            insecure_keys = {
+                "",
+                "changeme",
+                "secret",
+                "development",
+                "fragment_first_super_secret_jwt_key_2025_prod_dev_hash",
+            }
+            if len(self.SECRET_KEY) < 32 or self.SECRET_KEY.lower() in insecure_keys:
+                raise ValueError("Production requires a SECRET_KEY with at least 32 characters.")
+            if self.LOCAL_DEMO_MODE or self.DEMO_MODE:
+                raise ValueError("Demo authentication and demo AI mode must be disabled in production.")
+
+        for origin in self.FRONTEND_ORIGINS:
+            if origin == "*":
+                if production:
+                    raise ValueError("Wildcard CORS origins are not allowed in production.")
+                continue
+            from urllib.parse import urlparse
+            parsed = urlparse(origin)
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not parsed.netloc
+                or parsed.path
+                or parsed.params
+                or parsed.query
+                or parsed.fragment
+                or "@" in parsed.netloc
+            ):
+                raise ValueError(f"Invalid CORS origin: {origin!r}")
+            try:
+                _ = parsed.port
+            except ValueError as exc:
+                raise ValueError(f"Invalid CORS origin port: {origin!r}") from exc
+            if production and parsed.scheme != "https":
+                raise ValueError("Production CORS origins must use HTTPS.")
+        return self
+
+    @property
+    def is_production(self) -> bool:
+        return self.APP_ENV.strip().lower() in {"prod", "production"}
 
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_ENV_FILE),

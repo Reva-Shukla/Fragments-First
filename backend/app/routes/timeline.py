@@ -1,4 +1,3 @@
-from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 
@@ -7,8 +6,9 @@ from app.core.audit import create_audit_log
 from app.database.session import get_db
 from app.models.case import Case
 from app.models.claim import Claim
-from app.models.evidence import Evidence
 from app.models.timeline import Event
+from app.models.statement import Statement
+from app.models.reconstruction import Reconstruction
 from app.models.user import User
 from app.schemas.timeline import (
     EventCreate,
@@ -16,7 +16,7 @@ from app.schemas.timeline import (
     TimelineResponse
 )
 from app.services.timeline_service import timeline_service
-from app.routes.deps import check_case_access
+from app.routes.deps import check_case_access, require_patient_owner
 
 router = APIRouter(prefix="/timeline", tags=["Timeline"])
 
@@ -38,8 +38,24 @@ def generate_timeline_endpoint(
 
     check_case_access(case, current_user, write_access=True)
 
-    claims = db.query(Claim).filter(Claim.case_id == case.id).all()
-    evidence_items = db.query(Evidence).filter(Evidence.case_id == case.id).all()
+    claims = (
+        db.query(Claim)
+        .join(Reconstruction, Claim.reconstruction_id == Reconstruction.id)
+        .join(Statement, Claim.statement_id == Statement.id)
+        .filter(
+            Claim.case_id == case.id,
+            Claim.statement_id == Statement.id,
+            Claim.case_id == Statement.case_id,
+            Reconstruction.is_approved.is_(True),
+            Reconstruction.statement_id == Statement.id,
+            Reconstruction.case_id == case.id,
+            Statement.is_draft.is_(False),
+            Statement.status == "approved",
+            Statement.victim_id == case.victim_id,
+        )
+        .all()
+    )
+    evidence_items = []
 
     claims_dicts = [
         {
@@ -68,8 +84,13 @@ def generate_timeline_endpoint(
         evidence_items=evidence_dicts
     )
 
-    # Clear existing auto-generated events for fresh regeneration if desired
-    db.query(Event).filter(Event.case_id == case.id).delete()
+    approved_claim_ids = [claim.id for claim in claims]
+    if approved_claim_ids:
+        db.query(Event).filter(
+            Event.case_id == case.id,
+            Event.source_type == "claim",
+            Event.source_id.in_(approved_claim_ids),
+        ).delete(synchronize_session=False)
 
     created_events = []
     for ev in events_data:
@@ -121,6 +142,52 @@ def get_case_timeline(
     check_case_access(case, current_user)
 
     events = db.query(Event).filter(Event.case_id == case.id).order_by(Event.id.asc()).all()
+    if current_user.role == "investigator":
+        approved_claim_ids = {
+            row[0]
+            for row in db.query(Claim.id)
+            .join(Reconstruction, Claim.reconstruction_id == Reconstruction.id)
+            .join(Statement, Claim.statement_id == Statement.id)
+            .filter(
+                Claim.case_id == case.id,
+                Claim.statement_id == Statement.id,
+                Claim.case_id == Statement.case_id,
+                Reconstruction.is_approved.is_(True),
+                Reconstruction.statement_id == Statement.id,
+                Reconstruction.case_id == case.id,
+                Statement.is_draft.is_(False),
+                Statement.status == "approved",
+            )
+            .all()
+        }
+        approved_statement_ids = {
+            row[0]
+            for row in db.query(Statement.id)
+            .join(Reconstruction, Reconstruction.statement_id == Statement.id)
+            .filter(
+                Statement.case_id == case.id,
+                Statement.victim_id == case.victim_id,
+                Statement.is_draft.is_(False),
+                Statement.status == "approved",
+                Reconstruction.case_id == case.id,
+                Reconstruction.is_approved.is_(True),
+            )
+            .all()
+        }
+        events = [
+            event for event in events
+            if (
+                event.source_type == "claim" and event.source_id in approved_claim_ids
+            ) or (
+                event.source_type == "statement" and event.source_id in approved_statement_ids
+            )
+        ]
+        for event in events:
+            if event.related_claim_ids:
+                event.related_claim_ids = [
+                    claim_id for claim_id in event.related_claim_ids
+                    if claim_id in approved_claim_ids
+                ]
     return TimelineResponse(
         case_id=case.id,
         total_events=len(events),
@@ -140,7 +207,7 @@ def add_custom_event(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
-    check_case_access(case, current_user, write_access=True)
+    require_patient_owner(case, current_user, "TimelineEvent")
 
     event_obj = Event(
         case_id=case.id,

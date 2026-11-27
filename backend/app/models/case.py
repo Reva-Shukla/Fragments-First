@@ -14,11 +14,12 @@ class Case(Base):
     victim_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     investigator_id = Column(Integer, ForeignKey("users.id"), nullable=True)
 
-    # Medico-Legal Patient Consent & Sharing Governance
-    patient_consent_granted = Column(Boolean, default=True, nullable=False)
+    # Patient-controlled sharing consent.
+    patient_consent_granted = Column(Boolean, default=False, nullable=False)
     patient_consent_revoked = Column(Boolean, default=False, nullable=False)
-    patient_consent_scope = Column(String(50), default="all_submitted", nullable=False)  # all_submitted, approved_only, none
+    patient_consent_scope = Column(String(50), default="none", nullable=False)
     patient_consent_expires_at = Column(DateTime, nullable=True)
+    consent_version = Column(Integer, default=0, nullable=False)
 
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
@@ -32,3 +33,4 @@ class Case(Base):
     events = relationship("Event", back_populates="case", cascade="all, delete-orphan")
     investigations = relationship("Investigation", back_populates="case", cascade="all, delete-orphan")
     reports = relationship("Report", back_populates="case", cascade="all, delete-orphan")
+    consent_receipts = relationship("ConsentReceipt", back_populates="case", cascade="all, delete-orphan")

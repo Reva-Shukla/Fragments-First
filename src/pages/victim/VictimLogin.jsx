@@ -107,7 +107,7 @@ export default function VictimLogin() {
       cursiveAccent="Every fragment matters."
       supportingText="Sign in to continue documenting at your own pace. Sharing with assigned professionals depends on each health history's consent settings and assignment."
       asideNoteTitle="Consent & Privacy"
-      asideNote="Your display name may appear in shared views. Drafts are excluded from assigned-professional sharing; platform administrators may have broader access."
+      asideNote="Your display name may appear in shared views. Private drafts are not shared with assigned professionals."
       footerLinks={
         <Link to="/" className="auth-footer-link auth-focus-ring">
           ← Return to Fragments First Home

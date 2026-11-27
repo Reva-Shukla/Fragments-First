@@ -1,4 +1,3 @@
-from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 
@@ -17,7 +16,7 @@ from app.schemas.verification import (
     CaseVerificationSummary
 )
 from app.services.verification_service import verification_service
-from app.routes.deps import check_case_access
+from app.routes.deps import require_patient_owner
 
 router = APIRouter(prefix="/verification", tags=["Claim Verification"])
 
@@ -39,7 +38,7 @@ def run_verification(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
-    check_case_access(case, current_user, write_access=True)
+    require_patient_owner(case, current_user, "Verification")
 
     # Fetch claims to verify
     claims_query = db.query(Claim).filter(Claim.case_id == case.id)
@@ -153,7 +152,7 @@ def get_case_verifications(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
-    check_case_access(case, current_user)
+    require_patient_owner(case, current_user, "Verification")
 
     verifications = db.query(Verification).filter(Verification.case_id == case_id).all()
 
@@ -189,7 +188,7 @@ def review_verification(
     if not ver:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Verification record not found")
 
-    check_case_access(ver.claim.case, current_user, write_access=True)
+    require_patient_owner(ver.claim.case, current_user, "Verification", ver.id)
 
     if review_in.status:
         ver.status = review_in.status

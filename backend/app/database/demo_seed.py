@@ -15,6 +15,8 @@ from app.core.config import settings
 from app.core.security import hash_password
 from app.database.session import SessionLocal, init_db
 from app.models.case import Case
+from app.models.consent_receipt import ConsentReceipt
+from app.models.audit_log import AuditLog
 from app.models.reconstruction import Reconstruction
 from app.models.statement import Statement
 from app.models.timeline import Event
@@ -87,6 +89,7 @@ def _get_or_create_case(
             patient_consent_revoked=consent_revoked,
             patient_consent_scope=consent_scope,
             patient_consent_expires_at=consent_expires_at,
+            consent_version=1 if consent_granted or consent_revoked else 0,
             created_at=created_at,
             updated_at=created_at,
         )
@@ -165,6 +168,10 @@ def seed_demo_data(db: Session) -> Dict[str, int]:
     """Idempotently add synthetic medical-history examples to a local demo database."""
     if not settings.LOCAL_DEMO_MODE:
         raise RuntimeError("Demo seeding is disabled; set LOCAL_DEMO_MODE=true for an isolated local demo.")
+    if not settings.DEMO_VICTIM_PASSWORD or not settings.DEMO_INVESTIGATOR_PASSWORD:
+        raise RuntimeError(
+            "Set unique local-only passwords for both synthetic demo accounts before seeding."
+        )
 
     now = datetime.now(timezone.utc)
     victim = _get_or_create_user(
@@ -199,6 +206,43 @@ def seed_demo_data(db: Session) -> Dict[str, int]:
         consent_expires_at=now + timedelta(days=30),
         created_at=now - timedelta(days=12),
     )
+    existing_consent_receipt = (
+        db.query(ConsentReceipt.id)
+        .filter(
+            ConsentReceipt.case_id == case_1.id,
+            ConsentReceipt.version == case_1.consent_version,
+        )
+        .first()
+    )
+    if (
+        case_1.patient_consent_granted
+        and not case_1.patient_consent_revoked
+        and case_1.patient_consent_scope == "approved_only"
+        and case_1.consent_version > 0
+        and not existing_consent_receipt
+    ):
+        db.add(
+            ConsentReceipt(
+                case_id=case_1.id,
+                patient_id=victim.id,
+                actor_id=victim.id,
+                version=case_1.consent_version,
+                action="granted",
+                consent_granted=True,
+                consent_revoked=False,
+                scope="approved_only",
+                expires_at=case_1.patient_consent_expires_at,
+            )
+        )
+        db.add(
+            AuditLog(
+                user_id=victim.id,
+                action="CONSENT_GRANTED",
+                target_type="Case",
+                target_id=case_1.id,
+                details=f"Synthetic demo consent version {case_1.consent_version}; scope=approved_only.",
+            )
+        )
     statement_1 = _get_or_create_statement(
         db,
         case=case_1,
@@ -306,12 +350,43 @@ def seed_demo_data(db: Session) -> Dict[str, int]:
         title="[Synthetic] Fatigue and an unknown tablet",
         description="Synthetic submitted patient-reported history. Sharing consent is revoked.",
         status="review",
-        consent_granted=True,
+        consent_granted=False,
         consent_revoked=True,
-        consent_scope="approved_only",
-        consent_expires_at=now + timedelta(days=30),
+        consent_scope="none",
+        consent_expires_at=None,
         created_at=now - timedelta(days=3),
     )
+    revoked_receipt = (
+        db.query(ConsentReceipt.id)
+        .filter(
+            ConsentReceipt.case_id == case_3.id,
+            ConsentReceipt.version == case_3.consent_version,
+        )
+        .first()
+    )
+    if case_3.patient_consent_revoked and case_3.consent_version > 0 and not revoked_receipt:
+        db.add(
+            ConsentReceipt(
+                case_id=case_3.id,
+                patient_id=victim.id,
+                actor_id=victim.id,
+                version=case_3.consent_version,
+                action="revoked",
+                consent_granted=False,
+                consent_revoked=True,
+                scope="none",
+                expires_at=None,
+            )
+        )
+        db.add(
+            AuditLog(
+                user_id=victim.id,
+                action="CONSENT_REVOKED",
+                target_type="Case",
+                target_id=case_3.id,
+                details=f"Synthetic demo consent version {case_3.consent_version} revoked.",
+            )
+        )
     statement_3 = _get_or_create_statement(
         db,
         case=case_3,

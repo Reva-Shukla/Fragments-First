@@ -1,5 +1,6 @@
-from typing import List, Optional
+from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status, Request
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.core.security import get_current_user
@@ -16,7 +17,7 @@ from app.schemas.claim import (
     ClaimListResponse
 )
 from app.services.claim_service import claim_service
-from app.routes.deps import check_case_access
+from app.routes.deps import check_case_access, check_statement_access, check_reconstruction_access
 
 router = APIRouter(prefix="/claims", tags=["Claims"])
 
@@ -36,7 +37,15 @@ def extract_claims_endpoint(
     if not statement:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Statement not found")
 
-    check_case_access(statement.case, current_user, write_access=True)
+    if current_user.role == "investigator":
+        check_statement_access(statement, current_user)
+        if not extract_req.reconstruction_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Professional claim extraction requires a patient-approved reconstruction version.",
+            )
+    else:
+        check_case_access(statement.case, current_user, write_access=True)
 
     # Determine text to extract from
     source_text = statement.original_text
@@ -44,8 +53,11 @@ def extract_claims_endpoint(
 
     if reconstruction_id:
         recon = db.query(Reconstruction).filter(Reconstruction.id == reconstruction_id).first()
-        if recon:
-            source_text = recon.reconstructed_statement
+        if not recon or recon.statement_id != statement.id or recon.case_id != statement.case_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reconstruction not found for this statement")
+        if current_user.role == "investigator":
+            check_reconstruction_access(recon, current_user)
+        source_text = recon.reconstructed_statement
 
     extracted_data = claim_service.extract_claims(
         text=source_text,
@@ -107,7 +119,36 @@ def get_case_claims(
 
     check_case_access(case, current_user)
 
-    claims = db.query(Claim).filter(Claim.case_id == case_id).order_by(Claim.id.asc()).all()
+    query = db.query(Claim).join(
+        Statement,
+        Claim.statement_id == Statement.id,
+    ).outerjoin(
+        Reconstruction,
+        Claim.reconstruction_id == Reconstruction.id,
+    ).filter(
+        Claim.case_id == case_id,
+        Statement.case_id == case_id,
+        Statement.victim_id == case.victim_id,
+        or_(
+            Claim.reconstruction_id.is_(None),
+            and_(
+                Reconstruction.statement_id == Statement.id,
+                Reconstruction.case_id == case_id,
+            ),
+        ),
+    )
+    if current_user.role == "investigator":
+        query = query.filter(
+            Claim.reconstruction_id.is_not(None),
+            Reconstruction.is_approved.is_(True),
+            Reconstruction.statement_id == Claim.statement_id,
+            Reconstruction.case_id == case_id,
+            Statement.case_id == case_id,
+            Claim.case_id == Statement.case_id,
+            Statement.is_draft.is_(False),
+            Statement.status == "approved",
+        )
+    claims = query.order_by(Claim.id.asc()).all()
     return ClaimListResponse(
         case_id=case_id,
         claims=[ClaimResponse.model_validate(c) for c in claims],
@@ -126,9 +167,29 @@ def get_statement_claims(
     if not statement:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Statement not found")
 
-    check_case_access(statement.case, current_user)
+    check_statement_access(statement, current_user)
 
-    claims = db.query(Claim).filter(Claim.statement_id == statement_id).all()
+    query = db.query(Claim).outerjoin(
+        Reconstruction,
+        Claim.reconstruction_id == Reconstruction.id,
+    ).filter(
+        Claim.statement_id == statement_id,
+        Claim.case_id == statement.case_id,
+        or_(
+            Claim.reconstruction_id.is_(None),
+            and_(
+                Reconstruction.statement_id == Claim.statement_id,
+                Reconstruction.case_id == Claim.case_id,
+            ),
+        ),
+    )
+    if current_user.role == "investigator":
+        query = query.filter(
+            Reconstruction.is_approved.is_(True),
+            Reconstruction.statement_id == Claim.statement_id,
+            Reconstruction.case_id == Claim.case_id,
+        )
+    claims = query.all()
     return claims
 
 
@@ -143,5 +204,19 @@ def get_claim(
     if not claim:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Claim not found")
 
-    check_case_access(claim.case, current_user)
+    check_statement_access(claim.statement, current_user)
+    if claim.case_id != claim.statement.case_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Claim provenance is unavailable.")
+    if claim.reconstruction_id and (
+        not claim.reconstruction
+        or claim.reconstruction.statement_id != claim.statement_id
+        or claim.reconstruction.case_id != claim.statement.case_id
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Claim provenance is unavailable.")
+    if current_user.role == "investigator":
+        if not claim.reconstruction_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Claim provenance is unavailable.")
+        if not claim.reconstruction or claim.reconstruction.statement_id != claim.statement_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Claim provenance is unavailable.")
+        check_reconstruction_access(claim.reconstruction, current_user)
     return claim

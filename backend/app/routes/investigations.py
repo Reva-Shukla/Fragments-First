@@ -17,7 +17,7 @@ from app.schemas.investigation import (
     InvestigationListResponse
 )
 from app.services.investigation_service import investigation_service
-from app.routes.deps import check_case_access
+from app.routes.deps import require_patient_owner
 
 router = APIRouter(prefix="/investigations", tags=["Investigation Analysis"])
 
@@ -38,7 +38,7 @@ def generate_alternative_hypotheses(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
-    check_case_access(case, current_user, write_access=True)
+    require_patient_owner(case, current_user, "Investigation")
 
     claims = db.query(Claim).filter(Claim.case_id == case.id).all()
     evidence_items = db.query(Evidence).filter(Evidence.case_id == case.id).all()
@@ -99,7 +99,7 @@ def run_counterfactual_analysis(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
-    check_case_access(case, current_user, write_access=True)
+    require_patient_owner(case, current_user, "Investigation")
 
     claims = db.query(Claim).filter(Claim.case_id == case.id).all()
     evidence_items = db.query(Evidence).filter(Evidence.case_id == case.id).all()
@@ -151,7 +151,7 @@ def get_case_investigations(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
-    check_case_access(case, current_user)
+    require_patient_owner(case, current_user, "Investigation")
 
     hypotheses = db.query(Investigation).filter(
         Investigation.case_id == case_id,

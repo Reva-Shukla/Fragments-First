@@ -34,6 +34,7 @@ function getConsentState(caseItem) {
   ) {
     return 'inactive';
   }
+  if (caseItem.patient_consent_scope !== 'approved_only') return 'unavailable';
   if (caseItem.patient_consent_expires_at) {
     const expiresAt = new Date(caseItem.patient_consent_expires_at).getTime();
     if (!Number.isFinite(expiresAt)) return 'unavailable';
@@ -57,12 +58,9 @@ function getApprovalLabel(statement) {
 function ReceiptCard({ statement, caseItem }) {
   const consentState = getConsentState(caseItem);
   const hasAssignedProfessional = Boolean(caseItem?.investigator_id);
-  const consentScope =
-    caseItem?.patient_consent_scope === 'approved_only'
-      ? 'Patient-approved narratives only'
-      : caseItem?.patient_consent_scope === 'all_submitted'
-        ? 'All submitted narratives'
-        : 'Scope not provided';
+  const consentScope = caseItem?.patient_consent_scope === 'approved_only'
+    ? 'Patient-approved narratives only'
+    : 'No sharing scope is active';
   const consentLabel =
     consentState === 'active'
       ? hasAssignedProfessional
@@ -124,7 +122,7 @@ function ReceiptCard({ statement, caseItem }) {
                 ? 'Consent is active, but no professional is assigned.'
                 : consentState === 'unavailable'
                   ? 'Consent details could not be confirmed.'
-                  : 'No active assigned-professional consent is recorded; administrators may have broader access.'}
+                  : 'No active assigned-professional consent is recorded.'}
           </span>
         </div>
       </div>
@@ -154,8 +152,6 @@ export default function ConsentReceipts() {
   const [consentHistory, setConsentHistory] = useState([]);
   const [consentHistoryError, setConsentHistoryError] = useState('');
 
-  // Form controls for consent
-  const [scope, setScope] = useState('approved_only');
   const [expiryDays, setExpiryDays] = useState('30');
 
   const reloadData = useCallback(async () => {
@@ -232,17 +228,19 @@ export default function ConsentReceipts() {
 
   useEffect(() => {
     if (activeCase) {
-      if (activeCase.patient_consent_scope) {
-        setScope(activeCase.patient_consent_scope);
-      }
       if (activeCase.investigator_id) {
         setSelectedInvestigatorId(String(activeCase.investigator_id));
       }
       casesApi
-        .activity(activeCase.id)
+        .consentReceipts(activeCase.id)
         .then(({ data }) => {
           if (!Array.isArray(data)) throw new Error('The consent history response was not in the expected format.');
-          setConsentHistory(data);
+          setConsentHistory(data.map((receipt) => ({
+            id: receipt.id,
+            action: `${String(receipt.action || 'event').toUpperCase()} · version ${receipt.version ?? 'unavailable'}`,
+            details: `Scope: ${receipt.scope || 'unavailable'}; granted: ${receipt.consent_granted ? 'yes' : 'no'}; revoked: ${receipt.consent_revoked ? 'yes' : 'no'}`,
+            timestamp: receipt.created_at,
+          })));
           setConsentHistoryError('');
         })
         .catch((error) => {
@@ -264,10 +262,10 @@ export default function ConsentReceipts() {
       await casesApi.updateConsent(activeCase.id, {
         patient_consent_granted: true,
         patient_consent_revoked: false,
-        patient_consent_scope: scope,
+        patient_consent_scope: 'approved_only',
         patient_consent_expires_at: expiryDate,
       });
-      toast(`Sharing consent granted (${scope === 'approved_only' ? 'patient-approved narratives only' : 'all submitted narratives'} for ${days} days).`, 'success');
+      toast(`Sharing consent granted for patient-approved narratives only (${days} days).`, 'success');
       await reloadData();
     } catch (err) {
       toast(err.response?.data?.detail || 'Could not update consent settings.', 'error');
@@ -284,7 +282,7 @@ export default function ConsentReceipts() {
         patient_consent_granted: false,
         patient_consent_revoked: true,
       });
-      toast('Consent revoked. Assigned-professional access is blocked under the updated case settings; administrators may have broader access.', 'info');
+      toast('Consent revoked. Assigned-professional access is blocked under the updated case settings.', 'info');
       await reloadData();
     } catch (err) {
       toast(err.response?.data?.detail || 'Could not revoke consent.', 'error');
@@ -327,7 +325,7 @@ export default function ConsentReceipts() {
           <div className="text-xs leading-relaxed">
             <strong className="text-[#172D46] font-semibold">Your sharing choices:</strong>
             <span className="text-[#5E7A91] block mt-0.5">
-              Assigned-professional access requires active consent and an assignment. Drafts are excluded from that workflow; administrators may have broader system access. You can revoke consent at any time.
+              Assigned-professional access requires active, versioned consent, an assignment, and patient approval of each shared narrative and reconstruction. Drafts are private. You can revoke consent at any time.
             </span>
           </div>
         </div>
@@ -344,7 +342,7 @@ export default function ConsentReceipts() {
             {isConsentActive && (
               <span className="badge badge-green flex items-center gap-1">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Consent Active · {activeCase.patient_consent_scope === 'approved_only' ? 'Approved Only' : 'All Submitted'}</span>
+                <span>Consent Active · Patient-approved only</span>
               </span>
             )}
             {isConsentRevoked && (
@@ -439,40 +437,13 @@ export default function ConsentReceipts() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
               <div>
                 <label className="form-label text-[11px]">Sharing Scope</label>
-                <div className="space-y-2 mt-1">
-                  <label className="flex items-start gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="consent_scope"
-                      value="approved_only"
-                      checked={scope === 'approved_only'}
-                      onChange={(e) => setScope(e.target.value)}
-                      className="mt-0.5 accent-[#294D6B]"
-                    />
-                    <div>
-                      <span className="font-semibold text-[#172D46] block">Patient-approved narratives only</span>
-                      <span className="text-[#5E7A91] text-[11px]">
-                        Under active consent, assigned professionals can access narratives after you approve them. Your approval is not clinical verification.
-                      </span>
-                    </div>
-                  </label>
-
-                  <label className="flex items-start gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="consent_scope"
-                      value="all_submitted"
-                      checked={scope === 'all_submitted'}
-                      onChange={(e) => setScope(e.target.value)}
-                      className="mt-0.5 accent-[#294D6B]"
-                    />
-                    <div>
-                      <span className="font-semibold text-[#172D46] block">All submitted narratives</span>
-                      <span className="text-[#5E7A91] text-[11px]">
-                        Assigned professionals may access submitted original narratives before AI review. Drafts are excluded from assigned-professional sharing; administrators may have broader access.
-                      </span>
-                    </div>
-                  </label>
+                <div className="mt-1">
+                  <span className="font-semibold text-[#172D46] block">
+                    Patient-approved narratives and reconstruction versions only
+                  </span>
+                  <span className="text-[#5E7A91] text-[11px]">
+                    Approval records your review; it is not clinical verification. Drafts and unapproved revisions remain private.
+                  </span>
                 </div>
               </div>
 

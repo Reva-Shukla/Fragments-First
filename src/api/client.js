@@ -73,6 +73,7 @@ export const casesApi = {
   getDashboardStats: () => client.get('/cases/dashboard/stats'),
   updateConsent: (id, data) => client.put(`/cases/${id}/consent`, data),
   getConsent: (id) => client.get(`/cases/${id}/consent`),
+  consentReceipts: (id) => client.get(`/cases/${id}/consent/receipts`),
 };
 
 // ── Statements Endpoints ──────────────────────────────────────────

@@ -1,27 +1,33 @@
-import io
 from datetime import datetime, timezone, timedelta
+import uuid
+
 import pytest
-from app.models.user import User
+
+from app.core.security import create_access_token, hash_password
+from app.database.session import SessionLocal, init_db
 from app.models.case import Case
-from app.models.statement import Statement
+from app.models.claim import Claim
+from app.models.consent_receipt import ConsentReceipt
+from app.models.evidence import Evidence
+from app.models.report import Report
 from app.models.reconstruction import Reconstruction
-from app.core.security import hash_password, create_access_token
+from app.models.timeline import Event
+from app.models.user import User
 
 
 @pytest.fixture(scope="module")
-def second_investigator_headers(client):
-    from app.database.session import SessionLocal
+def second_investigator_headers():
     db = SessionLocal()
     try:
         inv2 = db.query(User).filter(User.email == "investigator_second@example.com").first()
         if not inv2:
             inv2 = User(
                 email="investigator_second@example.com",
-                username="det_holloway",
-                full_name="Detective Holloway",
+                username="reviewer_second",
+                full_name="Second Synthetic Reviewer",
                 hashed_password=hash_password("Password123!"),
                 role="investigator",
-                is_active=True
+                is_active=True,
             )
             db.add(inv2)
             db.commit()
@@ -32,289 +38,513 @@ def second_investigator_headers(client):
         db.close()
 
 
-def test_scenario_1_authorized_professional_access(client, victim_headers, investigator_headers, investigator_id):
-    """Scenario 1: Professional can access an authorized, explicitly assigned case with valid consent."""
-    c_resp = client.post(
+@pytest.fixture(scope="module")
+def admin_headers():
+    db = SessionLocal()
+    try:
+        admin = db.query(User).filter(User.email == "privacy_admin@example.com").first()
+        if not admin:
+            admin = User(
+                email="privacy_admin@example.com",
+                username="privacy_admin",
+                full_name="Synthetic Administrator",
+                hashed_password=hash_password("Password123!"),
+                role="admin",
+                is_active=True,
+            )
+            db.add(admin)
+            db.commit()
+            db.refresh(admin)
+        token = create_access_token(data={"sub": admin.email, "role": admin.role, "id": admin.id})
+        return {"Authorization": f"Bearer {token}"}
+    finally:
+        db.close()
+
+
+def _create_history(client, patient_headers, professional_id, *, approved=True, title=None):
+    response = client.post(
         "/api/cases",
-        json={"title": "Authorized Case", "investigator_id": investigator_id},
-        headers=victim_headers
+        json={"title": title or f"Privacy Test {uuid.uuid4().hex[:8]}"},
+        headers=patient_headers,
     )
-    assert c_resp.status_code == 201
-    case_id = c_resp.json()["id"]
+    assert response.status_code == 201, response.text
+    case = response.json()
+    case_id = case["id"]
 
-    # Professional accesses case detail
-    get_resp = client.get(f"/api/cases/{case_id}", headers=investigator_headers)
-    assert get_resp.status_code == 200
-    data = get_resp.json()
-    assert data["id"] == case_id
-    assert data["investigator_id"] == investigator_id
-    # Ensure patient PII email is masked
-    assert "@fragmentsfirst.org" in data["victim"]["email"] or "@" in data["victim"]["email"]
-
-
-def test_scenario_2_unassigned_professional_rejected(client, victim_headers, investigator_headers):
-    """Scenario 2 & 4: Unassigned professional is blocked from accessing a case (HTTP 403)."""
-    # Victim creates an unassigned case
-    c_resp = client.post(
-        "/api/cases",
-        json={"title": "Strictly Unassigned Patient Case"},
-        headers=victim_headers
+    assigned = client.put(
+        f"/api/cases/{case_id}/assign",
+        json={"investigator_id": professional_id},
+        headers=patient_headers,
     )
-    assert c_resp.status_code == 201
-    case_id = c_resp.json()["id"]
+    assert assigned.status_code == 200, assigned.text
 
-    # Professional attempts access
-    forbidden_resp = client.get(f"/api/cases/{case_id}", headers=investigator_headers)
-    assert forbidden_resp.status_code == 403
-    assert "not assigned" in forbidden_resp.json()["detail"].lower()
-
-
-def test_scenario_2b_different_investigator_rejected(client, victim_headers, investigator_id, second_investigator_headers):
-    """Scenario 2: Professional assigned to investigator 1 cannot be accessed by investigator 2."""
-    c_resp = client.post(
-        "/api/cases",
-        json={"title": "Investigator 1 Case", "investigator_id": investigator_id},
-        headers=victim_headers
-    )
-    case_id = c_resp.json()["id"]
-
-    # Second investigator attempts access
-    forbidden_resp = client.get(f"/api/cases/{case_id}", headers=second_investigator_headers)
-    assert forbidden_resp.status_code == 403
-    assert "not assigned" in forbidden_resp.json()["detail"].lower()
-
-
-def test_scenario_3_consent_governance(client, victim_headers, investigator_headers, investigator_id):
-    """Scenario 3: Missing, revoked, expired consent or scope='none' strictly denies access (HTTP 403)."""
-    c_resp = client.post(
-        "/api/cases",
-        json={"title": "Consent Governance Case", "investigator_id": investigator_id},
-        headers=victim_headers
-    )
-    case_id = c_resp.json()["id"]
-
-    # 3A: Patient revokes consent
-    rev_resp = client.put(
+    consent = client.put(
         f"/api/cases/{case_id}/consent",
-        json={"patient_consent_revoked": True},
-        headers=victim_headers
+        json={
+            "patient_consent_granted": True,
+            "patient_consent_revoked": False,
+            "patient_consent_scope": "approved_only",
+        },
+        headers=patient_headers,
     )
-    assert rev_resp.status_code == 200
+    assert consent.status_code == 200, consent.text
 
-    # Investigator is immediately blocked
-    blocked_resp = client.get(f"/api/cases/{case_id}", headers=investigator_headers)
-    assert blocked_resp.status_code == 403
-    assert "revoked" in blocked_resp.json()["detail"].lower()
+    statement_response = client.post(
+        "/api/statements",
+        json={
+            "case_id": case_id,
+            "original_text": f"Synthetic patient narrative {uuid.uuid4().hex}",
+            "is_draft": False,
+        },
+        headers=patient_headers,
+    )
+    assert statement_response.status_code == 201, statement_response.text
+    statement = statement_response.json()
 
-    # 3B: Unrevoke, but set scope to 'none'
-    client.put(
+    reconstruction_response = client.post(
+        "/api/reconstruction/submit",
+        json={"statement_id": statement["id"]},
+        headers=patient_headers,
+    )
+    assert reconstruction_response.status_code == 201, reconstruction_response.text
+    reconstruction = reconstruction_response.json()
+
+    if approved:
+        approval = client.post(
+            f"/api/reconstruction/{reconstruction['id']}/approve",
+            json={"is_approved": True, "feedback": "Reviewed by synthetic patient."},
+            headers=patient_headers,
+        )
+        assert approval.status_code == 200, approval.text
+
+    return case_id, statement["id"], reconstruction["id"]
+
+
+def test_professional_requires_assignment_consent_and_approved_versions(
+    client, victim_headers, investigator_headers, investigator_id, second_investigator_headers
+):
+    case_id, statement_id, reconstruction_id = _create_history(
+        client, victim_headers, investigator_id, approved=False
+    )
+
+    assert client.get(f"/api/cases/{case_id}", headers=second_investigator_headers).status_code == 403
+    assert client.get(f"/api/cases/{case_id}", headers=investigator_headers).status_code == 403
+
+    # An unapproved reconstruction cannot be fetched directly or through nested statement output.
+    direct_reconstruction = client.get(
+        f"/api/reconstruction/{reconstruction_id}", headers=investigator_headers
+    )
+    assert direct_reconstruction.status_code == 403
+
+    approval = client.post(
+        f"/api/reconstruction/{reconstruction_id}/approve",
+        json={"is_approved": True, "feedback": "Patient reviewed."},
+        headers=victim_headers,
+    )
+    assert approval.status_code == 200
+    assert client.get(f"/api/cases/{case_id}", headers=investigator_headers).status_code == 200
+
+    unapproved_revision = client.post(
+        "/api/reconstruction/submit",
+        json={"statement_id": statement_id},
+        headers=victim_headers,
+    )
+    assert unapproved_revision.status_code == 201
+    revision_id = unapproved_revision.json()["id"]
+    assert unapproved_revision.json()["is_approved"] is False
+    assert client.get(f"/api/reconstruction/{revision_id}", headers=investigator_headers).status_code == 403
+
+    statement = client.get(f"/api/statements/{statement_id}", headers=investigator_headers)
+    assert statement.status_code == 200
+    assert all(item["is_approved"] for item in statement.json()["reconstructions"])
+    visible = client.get(f"/api/reconstruction/case/{case_id}", headers=investigator_headers)
+    assert visible.status_code == 200
+    assert all(item["is_approved"] for item in visible.json())
+
+
+def test_patient_only_consent_approval_and_revision_actions(
+    client, victim_headers, investigator_headers, investigator_id, admin_headers
+):
+    case_id, _, reconstruction_id = _create_history(
+        client, victim_headers, investigator_id, approved=True
+    )
+
+    for headers in (investigator_headers, admin_headers):
+        assert client.put(
+            f"/api/cases/{case_id}/consent",
+            json={"patient_consent_granted": True, "patient_consent_scope": "approved_only"},
+            headers=headers,
+        ).status_code == 403
+        assert client.post(
+            f"/api/reconstruction/{reconstruction_id}/approve",
+            json={"is_approved": True},
+            headers=headers,
+        ).status_code == 403
+        assert client.post(
+            f"/api/reconstruction/{reconstruction_id}/correct",
+            json={"correction_notes": "Change the synthetic narrative."},
+            headers=headers,
+        ).status_code == 403
+
+    corrected = client.post(
+        f"/api/reconstruction/{reconstruction_id}/correct",
+        json={"correction_notes": "Clarify the approximate timing."},
+        headers=victim_headers,
+    )
+    assert corrected.status_code == 200
+    corrected_id = corrected.json()["id"]
+    assert corrected.json()["is_approved"] is False
+    assert client.get(f"/api/reconstruction/{corrected_id}", headers=investigator_headers).status_code == 403
+    assert client.get(f"/api/reconstruction/{reconstruction_id}", headers=investigator_headers).status_code == 200
+
+    receipts = client.get(f"/api/cases/{case_id}/consent/receipts", headers=victim_headers)
+    assert receipts.status_code == 200
+    assert receipts.json()[0]["version"] == 1
+    assert receipts.json()[0]["action"] == "granted"
+
+    revoked = client.put(
         f"/api/cases/{case_id}/consent",
-        json={"patient_consent_revoked": False, "patient_consent_scope": "none"},
-        headers=victim_headers
+        json={"patient_consent_granted": False, "patient_consent_revoked": True},
+        headers=victim_headers,
     )
-    blocked_scope = client.get(f"/api/cases/{case_id}", headers=investigator_headers)
-    assert blocked_scope.status_code == 403
-    assert "none" in blocked_scope.json()["detail"].lower()
+    assert revoked.status_code == 200
+    assert revoked.json()["consent_version"] == 2
+    assert client.get(f"/api/cases/{case_id}", headers=investigator_headers).status_code == 403
+    receipts = client.get(f"/api/cases/{case_id}/consent/receipts", headers=victim_headers)
+    assert [item["action"] for item in receipts.json()][:2] == ["revoked", "granted"]
 
-    # 3C: Set expired consent
-    past_time = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
-    client.put(
-        f"/api/cases/{case_id}/consent",
-        json={"patient_consent_scope": "all_submitted", "patient_consent_expires_at": past_time},
-        headers=victim_headers
+
+def test_expired_consent_is_denied_and_recorded(client, victim_headers, investigator_headers, investigator_id):
+    case_id, _, _ = _create_history(client, victim_headers, investigator_id, approved=True)
+    db = SessionLocal()
+    try:
+        case = db.query(Case).filter(Case.id == case_id).first()
+        case.patient_consent_expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+        db.commit()
+    finally:
+        db.close()
+
+    response = client.get(f"/api/cases/{case_id}", headers=investigator_headers)
+    assert response.status_code == 403
+    db = SessionLocal()
+    try:
+        receipt = db.query(ConsentReceipt).filter(
+            ConsentReceipt.case_id == case_id,
+            ConsentReceipt.action == "expired",
+        ).first()
+        assert receipt is not None
+        assert receipt.version == 1
+    finally:
+        db.close()
+
+
+def test_admin_cross_patient_and_privilege_escalation_denied(
+    client, victim_headers, investigator_headers, investigator_id, admin_headers
+):
+    case_id, _, reconstruction_id = _create_history(
+        client, victim_headers, investigator_id, approved=True
     )
-    blocked_expired = client.get(f"/api/cases/{case_id}", headers=investigator_headers)
-    assert blocked_expired.status_code == 403
-    assert "expired" in blocked_expired.json()["detail"].lower()
+
+    assert client.get(f"/api/cases/{case_id}", headers=admin_headers).status_code == 403
+    assert client.get(f"/api/statements/case/{case_id}", headers=admin_headers).status_code == 403
+    assert client.get(f"/api/cases/{case_id}/consent/receipts", headers=admin_headers).status_code == 403
+
+    # Admin and professionals cannot set patient-controlled fields through case updates.
+    for headers in (investigator_headers, admin_headers):
+        assert client.put(
+            f"/api/cases/{case_id}",
+            json={"status": "closed", "investigator_id": investigator_id},
+            headers=headers,
+        ).status_code == 422
+        assert client.put(
+            f"/api/cases/{case_id}/assign",
+            json={"investigator_id": investigator_id},
+            headers=headers,
+        ).status_code == 403
+
+    assert client.post(
+        "/api/cases",
+        json={"title": "Arbitrary Patient Record", "victim_id": 1, "investigator_id": investigator_id},
+        headers=investigator_headers,
+    ).status_code == 422
+
+    registered = client.post(
+        "/api/auth/register",
+        json={
+            "email": f"attempted_admin_{uuid.uuid4().hex[:8]}@example.com",
+            "full_name": "Registration Role Test",
+            "password": "SecurePassword123!",
+            "role": "admin",
+        },
+    )
+    assert registered.status_code == 201
+    assert registered.json()["user"]["role"] == "victim"
+
+    other_patient = client.post(
+        "/api/auth/register",
+        json={
+            "email": f"other_patient_{uuid.uuid4().hex[:8]}@example.com",
+            "full_name": "Other Synthetic Patient",
+            "password": "SecurePassword123!",
+        },
+    )
+    other_headers = {"Authorization": f"Bearer {other_patient.json()['access_token']}"}
+    assert client.get(f"/api/cases/{case_id}", headers=other_headers).status_code == 403
+    assert client.get(f"/api/reconstruction/{reconstruction_id}", headers=other_headers).status_code == 403
 
 
-def test_scenario_5_approved_vs_unapproved_disclosure(client, victim_headers, investigator_headers, investigator_id):
-    """Scenario 5: Scope 'approved_only' protects unapproved AI reconstructions from disclosure."""
-    # 1. Create case with approved_only scope
-    c_resp = client.post(
+def test_unprovenanced_derived_records_are_not_shared(client, victim_headers, investigator_headers, investigator_id):
+    case_id, statement_id, reconstruction_id = _create_history(
+        client, victim_headers, investigator_id, approved=True
+    )
+    db = SessionLocal()
+    try:
+        patient = db.query(User).filter(User.email == "victim_test@example.com").first()
+        unapproved_reconstruction = Reconstruction(
+            statement_id=statement_id,
+            case_id=case_id,
+            reconstructed_statement="private synthetic revision",
+            is_approved=False,
+            requires_victim_review=True,
+            ai_source="demo",
+        )
+        db.add(unapproved_reconstruction)
+        db.flush()
+        private_claim = Claim(
+            statement_id=statement_id,
+            case_id=case_id,
+            reconstruction_id=unapproved_reconstruction.id,
+            claim_text="private claim",
+            original_excerpt="private excerpt",
+        )
+        approved_claim = Claim(
+            statement_id=statement_id,
+            case_id=case_id,
+            reconstruction_id=reconstruction_id,
+            claim_text="approved claim",
+            original_excerpt="approved excerpt",
+        )
+        evidence = Evidence(
+            case_id=case_id,
+            uploaded_by=patient.id,
+            title="private supporting document",
+            filename="private.txt",
+            original_filename="private.txt",
+            file_type="txt",
+            file_path="private.txt",
+            file_size=10,
+            extracted_text="private evidence text",
+        )
+        report = Report(
+            case_id=case_id,
+            generated_by=patient.id,
+            report_type="synthetic",
+            title="private report",
+            file_path="missing-report.pdf",
+        )
+        db.add_all([private_claim, approved_claim, evidence, report])
+        db.flush()
+        hidden_event = Event(
+            case_id=case_id,
+            description="private timeline event",
+            source_type="claim",
+            source_id=private_claim.id,
+            related_claim_ids=[private_claim.id],
+            is_uncertain=True,
+        )
+        db.add(hidden_event)
+        db.commit()
+        private_claim_id = private_claim.id
+        evidence_id = evidence.id
+        report_id = report.id
+    finally:
+        db.close()
+
+    claims = client.get(f"/api/claims/case/{case_id}", headers=investigator_headers)
+    assert claims.status_code == 200
+    assert all(claim["reconstruction_id"] == reconstruction_id for claim in claims.json()["claims"])
+    assert client.get(f"/api/claims/{private_claim_id}", headers=investigator_headers).status_code == 403
+    assert client.get(f"/api/evidence/{evidence_id}", headers=investigator_headers).status_code == 403
+    assert client.get(f"/api/evidence/{evidence_id}/download", headers=investigator_headers).status_code == 403
+    assert client.get(f"/api/reports/case/{case_id}", headers=investigator_headers).status_code == 403
+    assert client.get(f"/api/reports/{report_id}/download", headers=investigator_headers).status_code == 403
+
+    timeline = client.get(f"/api/timeline/case/{case_id}", headers=investigator_headers)
+    assert timeline.status_code == 200
+    assert all(event["description"] != "private timeline event" for event in timeline.json()["events"])
+
+    stats = client.get("/api/cases/dashboard/stats", headers=investigator_headers)
+    assert stats.status_code == 200
+    assert stats.json()["supporting_records_count"] is None
+    assert stats.json()["evidence_by_type"] == []
+
+    access_logs = client.get(f"/api/audit-logs?case_id={case_id}", headers=investigator_headers)
+    assert access_logs.status_code == 200
+    assert any(log["action"] == "DATA_ACCESS_ALLOWED" for log in access_logs.json())
+    assert all(
+        "synthetic patient narrative" not in (log["details"] or "").lower()
+        for log in access_logs.json()
+    )
+
+
+def test_public_consent_and_registration_inputs_cannot_grant_privileges(
+    client, victim_headers, investigator_headers, investigator_id
+):
+    bad_create = client.post(
         "/api/cases",
         json={
-            "title": "Approved Only Disclosure Case",
+            "title": "Cannot Pregrant",
+            "patient_consent_granted": True,
+            "patient_consent_scope": "approved_only",
             "investigator_id": investigator_id,
-            "patient_consent_scope": "approved_only"
         },
-        headers=victim_headers
+        headers=victim_headers,
     )
-    case_id = c_resp.json()["id"]
+    assert bad_create.status_code == 422
 
-    # 2. Submit statement
-    stmt = client.post(
-        "/api/statements",
-        json={"case_id": case_id, "original_text": "Fragmented narrative before approval...", "is_draft": False},
-        headers=victim_headers
-    ).json()
-
-    # 3. Generate reconstruction (not approved yet)
-    recon = client.post(
-        "/api/reconstruction/submit",
-        json={"statement_id": stmt["id"]},
-        headers=victim_headers
-    ).json()
-    recon_id = recon["id"]
-
-    # 4. Investigator queries statement list -> should be empty under approved_only
-    stmts_for_inv = client.get(f"/api/statements/case/{case_id}", headers=investigator_headers).json()
-    assert len(stmts_for_inv) == 0
-
-    # 5. Investigator queries unapproved reconstruction by ID -> 403
-    recon_unapproved = client.get(f"/api/reconstruction/{recon_id}", headers=investigator_headers)
-    assert recon_unapproved.status_code == 403
-    assert "approved" in recon_unapproved.json()["detail"].lower()
-
-    # 6. Patient approves reconstruction
-    client.post(
-        f"/api/reconstruction/{recon_id}/approve",
-        json={"is_approved": True, "feedback": "Patient verified."},
-        headers=victim_headers
-    )
-
-    # 7. Now investigator CAN view the approved reconstruction
-    recon_approved = client.get(f"/api/reconstruction/{recon_id}", headers=investigator_headers)
-    assert recon_approved.status_code == 200
-    assert recon_approved.json()["is_approved"] is True
-
-
-def test_scenario_6_statement_immutability_enforced(client, victim_headers, investigator_headers, investigator_id):
-    """Scenario 6: Investigator cannot author or modify patient statements."""
-    c_resp = client.post(
+    case_response = client.post(
         "/api/cases",
-        json={"title": "Immutability Protection Case", "investigator_id": investigator_id},
-        headers=victim_headers
+        json={"title": "Explicit Consent Required"},
+        headers=victim_headers,
     )
-    case_id = c_resp.json()["id"]
+    case_id = case_response.json()["id"]
+    assert case_response.json()["patient_consent_granted"] is False
+    assert case_response.json()["patient_consent_scope"] == "none"
 
-    # Victim creates a statement
-    stmt = client.post(
-        "/api/statements",
-        json={"case_id": case_id, "original_text": "Original patient experience text.", "is_draft": False},
-        headers=victim_headers
-    ).json()
-    stmt_id = stmt["id"]
-
-    # Investigator attempts to submit a statement -> 403
-    inv_submit = client.post(
-        "/api/statements",
-        json={"case_id": case_id, "original_text": "Investigator altering statement.", "is_draft": False},
-        headers=investigator_headers
+    invalid_scope = client.put(
+        f"/api/cases/{case_id}/consent",
+        json={"patient_consent_granted": True, "patient_consent_scope": "all_submitted"},
+        headers=victim_headers,
     )
-    assert inv_submit.status_code == 403
-    assert "cannot author" in inv_submit.json()["detail"].lower()
-
-    # Investigator attempts to update patient statement -> 403
-    inv_update = client.put(
-        f"/api/statements/{stmt_id}",
-        json={"original_text": "Investigator tampered text."},
-        headers=investigator_headers
-    )
-    assert inv_update.status_code == 403
-    assert "cannot edit" in inv_update.json()["detail"].lower()
+    assert invalid_scope.status_code == 422
+    assert client.get(f"/api/cases/{case_id}", headers=investigator_headers).status_code == 403
 
 
-def test_scenario_7_dashboard_statistics(client, victim_headers, investigator_headers, investigator_id):
-    """Scenario 7: Real dashboard statistics derived directly from DB records."""
-    # Create case assigned to investigator
-    c_resp = client.post(
+def test_demo_accounts_cannot_be_cross_assigned(
+    client, victim_headers, investigator_id, monkeypatch
+):
+    from app.core.config import settings
+
+    demo_patient_email = "isolated-demo-patient@example.com"
+    demo_professional_email = "isolated-demo-professional@example.com"
+    monkeypatch.setattr(settings, "DEMO_VICTIM_EMAIL", demo_patient_email)
+    monkeypatch.setattr(settings, "DEMO_INVESTIGATOR_EMAIL", demo_professional_email)
+
+    db = SessionLocal()
+    try:
+        demo_patient = User(
+            email=demo_patient_email,
+            username="isolated_demo_patient",
+            full_name="Synthetic Demo Patient",
+            hashed_password=hash_password("Password123!"),
+            role="victim",
+            is_active=True,
+        )
+        demo_professional = User(
+            email=demo_professional_email,
+            username="isolated_demo_professional",
+            full_name="Synthetic Demo Professional",
+            hashed_password=hash_password("Password123!"),
+            role="investigator",
+            is_active=True,
+        )
+        db.add_all([demo_patient, demo_professional])
+        db.commit()
+        db.refresh(demo_patient)
+        db.refresh(demo_professional)
+        demo_patient_headers = {
+            "Authorization": "Bearer " + create_access_token(
+                data={"sub": demo_patient.email, "role": demo_patient.role, "id": demo_patient.id}
+            )
+        }
+    finally:
+        db.close()
+
+    real_case = client.post(
         "/api/cases",
-        json={"title": "Dashboard Stats Verification Case", "investigator_id": investigator_id},
-        headers=victim_headers
+        json={"title": "Synthetic real-account history"},
+        headers=victim_headers,
     )
-    case_id = c_resp.json()["id"]
+    assert real_case.status_code == 201
+    cross_assignment = client.put(
+        f"/api/cases/{real_case.json()['id']}/assign",
+        json={"investigator_id": demo_professional.id},
+        headers=victim_headers,
+    )
+    assert cross_assignment.status_code == 404
 
-    # Upload evidence
-    files = {"file": ("stats_sample.txt", io.BytesIO(b"Telemetry evidence log."), "text/plain")}
-    client.post("/api/evidence/upload", data={"case_id": str(case_id)}, files=files, headers=investigator_headers)
-
-    # Fetch stats
-    stats_resp = client.get("/api/cases/dashboard/stats", headers=investigator_headers)
-    assert stats_resp.status_code == 200
-    stats = stats_resp.json()
-    assert stats["assigned_cases_count"] >= 1
-    assert stats["active_cases_count"] >= 1
-    assert stats["supporting_records_count"] >= 1
-    assert any(item["name"] == "TXT" for item in stats["evidence_by_type"])
-
-
-def test_scenario_8_empty_database_states(client, second_investigator_headers):
-    """Scenario 8: Professional with no assigned cases receives graceful zero/empty payload without errors."""
-    stats_resp = client.get("/api/cases/dashboard/stats", headers=second_investigator_headers)
-    assert stats_resp.status_code == 200
-    stats = stats_resp.json()
-    assert stats["assigned_cases_count"] == 0
-    assert stats["active_cases_count"] == 0
-    assert stats["supporting_records_count"] == 0
-    assert stats["evidence_by_type"] == []
-
-    cases_resp = client.get("/api/cases", headers=second_investigator_headers)
-    assert cases_resp.status_code == 200
-    assert cases_resp.json() == []
-
-    audit_resp = client.get("/api/audit-logs", headers=second_investigator_headers)
-    assert audit_resp.status_code == 200
-    assert isinstance(audit_resp.json(), list)
-
-
-def test_scenario_9_audit_logs_investigator_actions(client, victim_headers, investigator_headers, investigator_id):
-    """Scenario 9: Professional actions generate tamper-evident audit logs queryable via /api/audit-logs."""
-    c_resp = client.post(
+    demo_case = client.post(
         "/api/cases",
-        json={"title": "Audit Tracking Case", "investigator_id": investigator_id},
-        headers=victim_headers
+        json={"title": "Synthetic demo history"},
+        headers=demo_patient_headers,
     )
-    case_id = c_resp.json()["id"]
+    assert demo_case.status_code == 201
+    cross_assignment = client.put(
+        f"/api/cases/{demo_case.json()['id']}/assign",
+        json={"investigator_id": investigator_id},
+        headers=demo_patient_headers,
+    )
+    assert cross_assignment.status_code == 404
+    demo_assignment = client.put(
+        f"/api/cases/{demo_case.json()['id']}/assign",
+        json={"investigator_id": demo_professional.id},
+        headers=demo_patient_headers,
+    )
+    assert demo_assignment.status_code == 200
 
-    # Professional updates case status
-    client.put(f"/api/cases/{case_id}", json={"status": "in_progress"}, headers=investigator_headers)
 
-    # Query audit logs
-    audit_resp = client.get(f"/api/audit-logs?case_id={case_id}", headers=investigator_headers)
-    assert audit_resp.status_code == 200
-    logs = audit_resp.json()
-    assert len(logs) >= 1
-    actions = [l["action"] for l in logs]
-    assert "CASE_UPDATED" in actions or "CASE_CREATED" in actions
+def test_reconstruction_with_mismatched_case_provenance_is_denied(
+    client, victim_headers, investigator_headers, investigator_id
+):
+    case_id, _, reconstruction_id = _create_history(
+        client, victim_headers, investigator_id, approved=True
+    )
+    other_case = client.post(
+        "/api/cases",
+        json={"title": "Separate synthetic history"},
+        headers=victim_headers,
+    )
+    assert other_case.status_code == 201
+
+    db = SessionLocal()
+    try:
+        reconstruction = db.query(Reconstruction).filter(
+            Reconstruction.id == reconstruction_id
+        ).first()
+        reconstruction.case_id = other_case.json()["id"]
+        db.commit()
+    finally:
+        db.close()
+
+    for headers in (victim_headers, investigator_headers):
+        response = client.get(
+            f"/api/reconstruction/{reconstruction_id}",
+            headers=headers,
+        )
+        assert response.status_code == 403
+    assert client.get(f"/api/reconstruction/case/{case_id}", headers=investigator_headers).status_code == 403
 
 
-def test_scenario_10_patient_workflow_regression(client, victim_headers):
-    """Scenario 10: Full patient-side workflow functions with zero regression."""
-    # 1. Patient creates case
-    c = client.post("/api/cases", json={"title": "Patient Care Navigation Case"}, headers=victim_headers).json()
-    case_id = c["id"]
+def test_legacy_broad_sharing_migrates_to_private(client, victim_headers, investigator_headers, investigator_id):
+    case_id, _, _ = _create_history(client, victim_headers, investigator_id, approved=True)
+    db = SessionLocal()
+    try:
+        case = db.query(Case).filter(Case.id == case_id).first()
+        case.patient_consent_scope = "all_submitted"
+        db.commit()
+    finally:
+        db.close()
 
-    # 2. Patient saves draft statement
-    draft = client.post(
-        "/api/statements",
-        json={"case_id": case_id, "original_text": "Draft notes on symptoms...", "is_draft": True},
-        headers=victim_headers
-    ).json()
-    assert draft["is_draft"] is True
-    assert draft["status"] == "draft"
-
-    # 3. Patient updates draft into submitted statement
-    finalized = client.put(
-        f"/api/statements/{draft['id']}",
-        json={"original_text": "Final patient narrative regarding delayed triage.", "is_draft": False},
-        headers=victim_headers
-    ).json()
-    assert finalized["is_draft"] is False
-    assert finalized["status"] == "submitted"
-
-    # 4. Patient submits for reconstruction
-    recon = client.post(
-        "/api/reconstruction/submit",
-        json={"statement_id": finalized["id"]},
-        headers=victim_headers
-    ).json()
-    assert "reconstructed_statement" in recon
-
-    # 5. Patient approves reconstruction
-    appr = client.post(
-        f"/api/reconstruction/{recon['id']}/approve",
-        json={"is_approved": True, "feedback": "Accurate account."},
-        headers=victim_headers
-    ).json()
-    assert appr["is_approved"] is True
+    init_db()
+    db = SessionLocal()
+    try:
+        case = db.query(Case).filter(Case.id == case_id).first()
+        assert case.patient_consent_granted is False
+        assert case.patient_consent_scope == "none"
+        assert db.query(ConsentReceipt).filter(
+            ConsentReceipt.case_id == case_id,
+            ConsentReceipt.action == "legacy_restricted",
+        ).count() == 1
+    finally:
+        db.close()
+    assert client.get(f"/api/cases/{case_id}", headers=investigator_headers).status_code == 403

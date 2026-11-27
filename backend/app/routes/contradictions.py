@@ -1,4 +1,3 @@
-from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 
@@ -14,7 +13,7 @@ from app.schemas.contradiction import (
     ContradictionDetectionResponse
 )
 from app.services.contradiction_service import contradiction_service
-from app.routes.deps import check_case_access
+from app.routes.deps import require_patient_owner
 
 router = APIRouter(prefix="/contradictions", tags=["Contradiction Detection"])
 
@@ -34,7 +33,7 @@ def detect_contradictions(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
-    check_case_access(case, current_user)
+    require_patient_owner(case, current_user, "Contradiction")
 
     claims = db.query(Claim).filter(Claim.case_id == case.id).all()
     evidence_items = db.query(Evidence).filter(Evidence.case_id == case.id).all()
@@ -94,7 +93,7 @@ def get_case_contradictions(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
-    check_case_access(case, current_user)
+    require_patient_owner(case, current_user, "Contradiction")
 
     claims = db.query(Claim).filter(Claim.case_id == case.id).all()
     evidence_items = db.query(Evidence).filter(Evidence.case_id == case.id).all()

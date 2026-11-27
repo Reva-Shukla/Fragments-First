@@ -43,6 +43,30 @@ def test_demo_status_when_disabled(client, monkeypatch):
     assert len(data["allowed_roles"]) == 0
 
 
+def test_demo_seed_requires_explicit_passwords(monkeypatch):
+    monkeypatch.setattr(settings, "LOCAL_DEMO_MODE", True)
+    monkeypatch.setattr(settings, "DEMO_VICTIM_PASSWORD", "")
+    monkeypatch.setattr(settings, "DEMO_INVESTIGATOR_PASSWORD", "")
+    db = SessionLocal()
+    try:
+        with pytest.raises(RuntimeError, match="passwords"):
+            seed_demo_data(db)
+    finally:
+        db.close()
+
+
+def test_demo_endpoints_report_missing_local_passwords(client, monkeypatch):
+    monkeypatch.setattr(settings, "LOCAL_DEMO_MODE", True)
+    monkeypatch.setattr(settings, "DEMO_VICTIM_PASSWORD", "")
+    monkeypatch.setattr(settings, "DEMO_INVESTIGATOR_PASSWORD", "")
+
+    status_response = client.get("/api/auth/demo-status")
+    assert status_response.status_code == 200
+    assert status_response.json()["enabled"] is False
+    session_response = client.post("/api/auth/demo-session", json={"role": "victim"})
+    assert session_response.status_code == 503
+
+
 def test_demo_session_rejected_when_demo_mode_disabled(client, monkeypatch):
     """Verifies that POST /api/auth/demo-session returns 403 Forbidden when LOCAL_DEMO_MODE is False."""
     monkeypatch.setattr(settings, "LOCAL_DEMO_MODE", False)
@@ -102,41 +126,30 @@ def test_investigator_cannot_view_victim_private_drafts(client, monkeypatch):
     v_headers = {"Authorization": f"Bearer {v_token}"}
     i_headers = {"Authorization": f"Bearer {i_token}"}
 
-    # Victim creates a case
-    c_resp = client.post("/api/cases", json={"title": "Privacy Isolation Case"}, headers=v_headers)
-    case_id = c_resp.json()["id"]
-
-    # Assign investigator to case so they have legitimate read access to the case
-    inv_me = client.get("/api/auth/me", headers=i_headers).json()
-    client.put(f"/api/cases/{case_id}/assign", json={"investigator_id": inv_me["id"]}, headers=i_headers)
-
-    # Victim submits one finalized statement and one private draft
-    submitted_stmt = client.post(
-        "/api/statements",
-        json={"case_id": case_id, "original_text": "Public finalized statement.", "is_draft": False},
-        headers=v_headers
-    ).json()
-
+    # Use the synthetic demo history with a patient-approved statement/reconstruction.
+    case_list = client.get("/api/cases", headers=v_headers).json()
+    case_item = next(c for c in case_list if c["title"] == "[Synthetic] Recurring headaches")
+    case_id = case_item["id"]
+    submitted_stmt = client.get(f"/api/statements/case/{case_id}", headers=v_headers).json()[0]
     draft_stmt = client.post(
         "/api/statements",
         json={"case_id": case_id, "original_text": "Strictly confidential victim draft.", "is_draft": True},
         headers=v_headers
     ).json()
 
-    # Victim should see both statements
+    # Patient sees both versions; the professional sees only the approved version.
     v_stmts = client.get(f"/api/statements/case/{case_id}", headers=v_headers).json()
-    assert len(v_stmts) == 2
+    assert any(s["id"] == draft_stmt["id"] for s in v_stmts)
 
-    # Investigator MUST ONLY see the finalized statement; the draft MUST be excluded
     i_stmts = client.get(f"/api/statements/case/{case_id}", headers=i_headers).json()
-    assert len(i_stmts) == 1
+    assert isinstance(i_stmts, list)
     assert i_stmts[0]["id"] == submitted_stmt["id"]
     assert all(s["id"] != draft_stmt["id"] for s in i_stmts)
 
     # If investigator attempts to fetch the draft statement directly by ID, it must return 403 Forbidden
     direct_resp = client.get(f"/api/statements/{draft_stmt['id']}", headers=i_headers)
     assert direct_resp.status_code == 403
-    assert "private" in direct_resp.json()["detail"].lower()
+    assert "approved" in direct_resp.json()["detail"].lower()
 
 
 def test_victim_cannot_access_investigator_hypotheses_generation(client, monkeypatch):
@@ -242,7 +255,9 @@ def test_medical_demo_seed_is_synthetic_and_consent_scoped(client, monkeypatch):
     assert headache_case["patient_consent_expires_at"] is not None
     assert draft_case["patient_consent_granted"] is False
     assert draft_case["patient_consent_scope"] == "none"
+    assert revoked_case["patient_consent_granted"] is False
     assert revoked_case["patient_consent_revoked"] is True
+    assert revoked_case["patient_consent_scope"] == "none"
 
     headache_statements = client.get(
         f"/api/statements/case/{headache_case['id']}",
