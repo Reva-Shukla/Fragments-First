@@ -19,7 +19,7 @@ import {
 
 const NAV_BASE_ITEMS = [
   { subpath: '/dashboard', icon: Home, label: 'Patient Dashboard' },
-  { subpath: '/statement', icon: PenTool, label: 'Health & Incident Narrative' },
+  { subpath: '/statement', icon: PenTool, label: 'Health History Narrative' },
   { subpath: '/submissions', icon: FileCheck2, label: 'My Submissions' },
   { subpath: '/redaction', icon: ShieldCheck, label: 'Supporting Records' },
   { subpath: '/receipts', icon: Receipt, label: 'Privacy & Consent' },
@@ -71,10 +71,10 @@ export default function VictimLayout({ children }) {
     <aside
       id="victim-sidebar-nav"
       className={`ff-sidebar ff-sidebar-patient victim-sidebar${sidebarOpen ? ' open' : ''}`}
-      aria-label="Patient workspace navigation"
+      aria-label="Patient Portal navigation"
     >
       <SidebarBrandHeader
-        subtitle="Patient Space"
+        subtitle="Patient Portal"
         homeTo={`${basePrefix}/dashboard`}
         onNavigate={() => setSidebarOpen(false)}
         showCloseButton={sidebarOpen}

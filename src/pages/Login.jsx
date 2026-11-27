@@ -145,16 +145,16 @@ export const Login = () => {
   return (
     <AuthLayout
       variant="professional"
-      badgeLabel="Professional Workspace · Clinical Documentation"
+      badgeLabel="Professional Portal · Clinical Documentation"
       headline="Clarity with compassion."
       cursiveAccent="Every detail matters."
       supportingText="Sign in to review consent-scoped patient histories, AI-assisted narratives, and supporting documents."
       asideNoteTitle="Role-Verified Access"
-      asideNote="Access is restricted to authorized professional accounts and records available under current permissions. Patient accounts are redirected to the Patient Space."
+      asideNote="Access is restricted to authorized professional accounts and records available under current permissions. Patient accounts are directed to the Patient Portal."
       footerLinks={
         <>
           <Link to="/victim/login" className="auth-footer-link auth-footer-link-gold auth-focus-ring">
-            Switch to Patient Space →
+            Switch to Patient Portal →
           </Link>
           <Link to="/" className="auth-footer-link auth-focus-ring">
             ← Return to Fragments First Home

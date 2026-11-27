@@ -33,7 +33,7 @@ export function SidebarBrandHeader({
         to={homeTo}
         onClick={onNavigate}
         className="ff-sidebar-brand-link"
-        aria-label="Fragments First workspace home"
+        aria-label="Fragments First portal home"
       >
         <div className="ff-sidebar-emblem flex items-center justify-center">
           <KintsugiHeartEmblem staticEmblem outlineSilhouette />

@@ -10,15 +10,15 @@ export const EthicalNoticeBanner = ({ compact = false, clinical = false }) => {
     return (
       <div className="flex items-center justify-between px-3.5 py-2 bg-white/90 backdrop-blur-md border border-[#D8D2C6] text-xs text-[#172D46] rounded-xl shadow-xs">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-[#294D6B] shrink-0" />
+          <ShieldCheck className="w-4 h-4 text-[#294D6B] shrink-0" aria-hidden="true" />
           <span className="font-sans text-xs">
             {clinical ? (
               <>
-                <strong className="text-[#294D6B] font-semibold">Clinical Documentation Safeguard:</strong> AI-assisted reconstruction is a drafting aid, not a diagnosis or treatment recommendation. Patient approval is not clinical verification.
+                <strong className="text-[#294D6B] font-semibold">Clinical Documentation Safeguard:</strong> AI-assisted reconstruction is a drafting aid, not a diagnosis or treatment decision. Patient approval is not clinical verification.
               </>
             ) : (
               <>
-                <strong className="text-[#294D6B] font-semibold">Medico-Legal Integrity Standard:</strong> Algorithmic corroboration verifies objective telemetry and records. Patient-reported documentation; not a medical diagnosis or legal determination.
+                <strong className="text-[#294D6B] font-semibold">Patient History Documentation:</strong> AI-assisted organization supports communication; it does not diagnose, make treatment decisions, or assess credibility.
               </>
             )}
           </span>
@@ -26,9 +26,11 @@ export const EthicalNoticeBanner = ({ compact = false, clinical = false }) => {
         <button
           onClick={() => setDismissed(true)}
           className="text-[#5E7A91] hover:text-[#172D46] ml-3 transition-colors"
+          type="button"
+          aria-label="Dismiss documentation notice"
           title="Dismiss banner"
         >
-          <X className="w-3.5 h-3.5" />
+          <X className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       </div>
     );
@@ -47,7 +49,7 @@ export const EthicalNoticeBanner = ({ compact = false, clinical = false }) => {
         <div className="flex items-start gap-4">
           {/* Steel Blue Shield with Antique Gold Border */}
           <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#EAF1F7] to-[#FAF6EF] border border-[#D8D2C6] flex items-center justify-center text-[#294D6B] shadow-[0_2px_10px_rgba(23,45,70,0.08)] shrink-0 mt-0.5">
-            <ShieldCheck className="w-5 h-5 text-[#294D6B]" />
+            <ShieldCheck className="w-5 h-5 text-[#294D6B]" aria-hidden="true" />
           </div>
 
           <div>
@@ -60,23 +62,23 @@ export const EthicalNoticeBanner = ({ compact = false, clinical = false }) => {
                   </>
                 ) : (
                   <>
-                    <span>Evidentiary Integrity Standard &amp;</span>
-                    <span className="text-[#294D6B]">Clinical Mandate</span>
+                    <span>Patient History</span>
+                    <span className="text-[#294D6B]">Documentation Safeguard</span>
                   </>
                 )}
               </span>
-              <Sparkles className="w-4 h-4 text-[#C5A77B]" />
+              <Sparkles className="w-4 h-4 text-[#C5A77B]" aria-hidden="true" />
             </div>
             <p className="font-sans text-xs text-[#5E7A91] mt-1.5 leading-relaxed">
               {clinical ? (
                 <>
-                  AI-assisted reconstruction may help organize patient-reported information and surface missing details.
-                  <span className="text-[#172D46] font-semibold"> It does not determine credibility, diagnose conditions, recommend treatment, or clinically verify patient-approved content.</span> Clinical interpretation and decisions remain with qualified professionals.
+                  AI-assisted reconstruction may organize a patient-reported narrative and return notes about unclear or missing information.
+                  <span className="text-[#172D46] font-semibold"> It does not determine credibility, diagnose conditions, make treatment decisions, or clinically verify patient-approved content.</span> Clinical interpretation and decisions remain with qualified professionals.
                 </>
               ) : (
                 <>
-                  Algorithmic claim verification evaluates objective corroboration or contradiction against independent multi-agency electronic telemetries (SCADA, CAD, CCTV, EMS, Hospital HL7).
-                  <span className="text-[#172D46] font-semibold"> The platform strictly prohibits inferences regarding human psychological veracity or intent to deceive, and does NOT generate automated medical diagnoses or judicial findings.</span> Patient-reported documentation; not a medical diagnosis or legal determination. All conclusions remain with licensed human professionals.
+                  AI-assisted organization helps communicate patient-reported histories.
+                  <span className="text-[#172D46] font-semibold"> It does not diagnose, make treatment decisions, or assess credibility.</span> Clinical interpretation and decisions remain with qualified professionals.
                 </>
               )}
             </p>
@@ -89,7 +91,7 @@ export const EthicalNoticeBanner = ({ compact = false, clinical = false }) => {
           aria-label="Dismiss"
           title="Dismiss banner"
         >
-          <X className="w-4 h-4" />
+          <X className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
     </div>

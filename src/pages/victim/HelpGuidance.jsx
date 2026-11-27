@@ -135,7 +135,7 @@ export default function HelpGuidance() {
           If you or someone else is in immediate danger, please do not use this documentation portal — contact emergency services (911, 999, 112, or local authorities) immediately.
         </p>
         <p className="text-[11px] text-[#5E7A91] mb-0">
-          Fragment First is an incident narrative documentation system. It does not monitor live emergencies or dispatch emergency responders.
+          Fragments First supports patient-history documentation and communication. It does not monitor live emergencies or dispatch emergency responders.
         </p>
       </div>
     </VictimLayout>

@@ -1871,8 +1871,8 @@
   .how-connector-desktop {
     position: absolute;
     top: 20px;
-    left: calc(16.666% + 22px);
-    right: calc(16.666% + 22px);
+    left: calc(10% + 22px);
+    right: calc(10% + 22px);
     height: 2px;
     pointer-events: none;
   }
@@ -1899,8 +1899,8 @@
 
   .how-steps-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 32px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 20px;
     position: relative;
     z-index: 1;
   }
@@ -1921,6 +1921,8 @@
   .how-it-works-section.is-revealed .how-step-delay-1 { transition-delay: 80ms; }
   .how-it-works-section.is-revealed .how-step-delay-2 { transition-delay: 220ms; }
   .how-it-works-section.is-revealed .how-step-delay-3 { transition-delay: 360ms; }
+  .how-it-works-section.is-revealed .how-step-delay-4 { transition-delay: 500ms; }
+  .how-it-works-section.is-revealed .how-step-delay-5 { transition-delay: 640ms; }
 
   .how-step-marker-row {
     display: inline-flex;
@@ -1972,6 +1974,16 @@
     line-height: 1.55;
     margin: 0 auto;
     max-width: 240px;
+  }
+
+  @media (min-width: 768px) and (max-width: 1023px) {
+    .how-connector-desktop {
+      display: none;
+    }
+    .how-steps-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      row-gap: 36px;
+    }
   }
 
   @media (max-width: 767px) {

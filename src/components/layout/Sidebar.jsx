@@ -60,13 +60,13 @@ export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
 
       <aside
         id="professional-sidebar-nav"
-        aria-label="Professional workspace navigation"
+        aria-label="Professional Portal navigation"
         className={`ff-sidebar ff-sidebar-professional transition-transform duration-200 ease-in-out ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
         <SidebarBrandHeader
-          subtitle="Clinical Documentation"
+          subtitle="Professional Portal"
           homeTo={`${basePrefix}/dashboard`}
           onNavigate={() => setMobileOpen?.(false)}
           showCloseButton={Boolean(mobileOpen)}
@@ -111,7 +111,7 @@ export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
 
         {/* Bottom Cursive Quote, Arc Flourish & Layered Waves */}
         <SidebarDecorativeFooter
-          quoteLines={['Every fragment', 'brings us closer', 'to the truth.']}
+          quoteLines={['Every patient', 'history deserves', 'thoughtful care.']}
         />
       </aside>
     </>

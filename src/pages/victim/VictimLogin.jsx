@@ -102,7 +102,7 @@ export default function VictimLogin() {
   return (
     <AuthLayout
       variant="patient"
-      badgeLabel="Patient Space · Trauma-Informed Care"
+      badgeLabel="Patient Portal · Trauma-Informed Care"
       headline="Your story. Your pace."
       cursiveAccent="Every fragment matters."
       supportingText="Sign in to continue documenting at your own pace. Sharing with assigned professionals depends on each health history's consent settings and assignment."
@@ -115,7 +115,7 @@ export default function VictimLogin() {
       }
     >
       <div className="auth-card-header">
-        <div className="auth-card-kicker">Patient Space Sign-In</div>
+        <div className="auth-card-kicker">Patient Portal Sign-In</div>
         <h2 className="auth-card-title">Welcome back</h2>
         <p className="auth-card-desc">
           Take your time. Enter your account details to resume your workspace.

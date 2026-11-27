@@ -248,7 +248,7 @@ export default function RedactionStudio() {
               id="redaction-input"
               className="form-textarea font-mono text-xs"
               rows={11}
-              placeholder="Paste the medical bill, discharge summary, or incident notes you wish to redact. Nothing typed here leaves your computer."
+              placeholder="Paste the medical bill, visit summary, or health-history notes you wish to redact. Nothing typed here leaves your computer."
               value={text}
               onChange={(e) => { setText(e.target.value); setRedacted(new Set()); }}
               style={{ minHeight: '220px' }}

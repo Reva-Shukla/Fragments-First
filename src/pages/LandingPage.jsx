@@ -21,19 +21,31 @@ const HOW_IT_WORKS_STEPS = [
   {
     number: '01',
     title: 'Express',
-    description: 'Write or speak in your own words.',
+    description: 'Write or speak in your own words, at your own pace.',
     icon: Feather,
   },
   {
     number: '02',
-    title: 'Reconstruct',
-    description: 'AI helps organize your narrative.',
-    icon: Sparkles,
+    title: 'Clarify',
+    description: 'Optional prompts can help add details. Skip anything uncertain.',
+    icon: FileText,
   },
   {
     number: '03',
+    title: 'Reconstruct',
+    description: 'AI organizes the patient-reported narrative, not clinical findings.',
+    icon: Sparkles,
+  },
+  {
+    number: '04',
     title: 'Review',
-    description: 'Manage sharing consent separately.',
+    description: 'Correct, reject, approve, or request a revision.',
+    icon: CheckCircle2,
+  },
+  {
+    number: '05',
+    title: 'Share',
+    description: 'Manage sharing consent separately from narrative approval.',
     icon: ShieldCheck,
   },
 ];
@@ -87,8 +99,10 @@ export default function LandingPage() {
     return () => observer.disconnect();
   }, [reducedMotion]);
 
-  const showHowSection = reducedMotion || howRevealed;
-  const showFooterSection = reducedMotion || footerRevealed;
+  const revealWithoutObserver =
+    typeof window === 'undefined' || !('IntersectionObserver' in window);
+  const showHowSection = reducedMotion || howRevealed || revealWithoutObserver;
+  const showFooterSection = reducedMotion || footerRevealed || revealWithoutObserver;
 
   return (
     <div
@@ -97,17 +111,17 @@ export default function LandingPage() {
       }`}
     >
       {/* Top Navigation */}
-      <nav className="landing-nav relative z-20">
+      <nav className="landing-nav relative z-20" aria-label="Primary navigation">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#294D6B] to-[#172D46] border border-[#C5A77B]/60 flex items-center justify-center text-[#C5A77B] shadow-sm shrink-0">
-            <Heart className="w-5 h-5 stroke-[2]" />
+            <Heart className="w-5 h-5 stroke-[2]" aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <span className="font-brand text-xl font-bold tracking-tight text-white whitespace-nowrap">
               Fragments First
             </span>
             <span className="hidden lg:inline-block ml-3 font-mono text-[10px] text-[#C5A77B] tracking-wider uppercase">
-              AI-Assisted Medico-Legal Documentation &amp; Care Navigation
+              Patient History Reconstruction &amp; Clinical Communication
             </span>
           </div>
         </div>
@@ -118,11 +132,11 @@ export default function LandingPage() {
             className="landing-authority-nav-link inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 text-xs font-medium text-[#E8E4DC] transition-all landing-focus-ring"
             id="landing-authority-nav-btn"
           >
-            <ShieldCheck className="w-3.5 h-3.5 text-[#C5A77B] shrink-0" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[#C5A77B] shrink-0" aria-hidden="true" />
             <span>Professional Portal</span>
           </Link>
           <Link to="/victim/register" className="btn btn-rose btn-sm landing-focus-ring" id="landing-register-btn">
-            Begin Safely
+            Patient Portal
           </Link>
         </div>
       </nav>
@@ -130,8 +144,8 @@ export default function LandingPage() {
       {/* Hero Section */}
       <section className="landing-hero relative z-10">
         <div className="hero-badge landing-enter-badge">
-          <Lock className="w-3.5 h-3.5 text-[#C5A77B]" />
-          <span>Private · Trauma-Informed · AI-Assisted Narrative Synthesis</span>
+          <Lock className="w-3.5 h-3.5 text-[#C5A77B]" aria-hidden="true" />
+          <span>Trauma-Informed · Patient-Reported · AI-Assisted</span>
         </div>
 
         {/* Single Central Animated Kintsugi Heart Emblem (metallic gold core) */}
@@ -144,18 +158,18 @@ export default function LandingPage() {
         </h1>
 
         <p className="hero-desc landing-enter-desc">
-          A dignity-first space to record health incidents, symptoms, and treatment timelines at your own pace. AI helps organize fragmented accounts into clear narratives while you choose what is shared.
+          Health experiences can be fragmented or difficult to recount. Fragments First helps patients organize their own words into clearer histories for clinical communication—not diagnosis or treatment decisions.
         </p>
 
         <div className="hero-actions-stack landing-enter-actions">
           <Link to="/victim/register" className="btn btn-rose btn-lg landing-focus-ring" id="hero-get-started-btn">
-            <span>Begin your narrative</span>
-            <ArrowRight className="w-4 h-4 ml-1" />
+            <span>Start your health history</span>
+            <ArrowRight className="w-4 h-4 ml-1" aria-hidden="true" />
           </Link>
 
           <Link to="/victim/login" className="hero-signin-link landing-focus-ring" id="hero-signin-link">
             <span>Already have an account? </span>
-            <span className="hero-signin-cta">Sign in</span>
+            <span className="hero-signin-cta">Patient Portal sign in</span>
           </Link>
         </div>
 
@@ -172,11 +186,11 @@ export default function LandingPage() {
         <div className="mt-4 flex justify-center landing-enter-notice">
           <div className="notice notice-muted hero-privacy-notice max-w-xl text-left shadow-xs">
             <div className="flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-[#C5A77B] shrink-0 mt-0.5" />
+              <ShieldCheck className="w-4 h-4 text-[#C5A77B] shrink-0 mt-0.5" aria-hidden="true" />
               <div>
                 <strong className="text-[#172D46] font-semibold">Privacy &amp; Consent Controls:</strong>
                 <span className="text-xs text-[#243E57] block mt-0.5 leading-relaxed">
-                  Private drafts remain isolated from reviewing professionals, and AI reconstruction review is separate from your sharing-consent settings.
+                  Review, correction, and approval are patient-controlled. Sharing consent is separate; professional access also depends on assignment.
                 </span>
               </div>
             </div>
@@ -191,17 +205,17 @@ export default function LandingPage() {
           <div className="entry-card-top">
             <div className="entry-card-header-row">
               <div className="entry-card-icon">
-                <Heart className="w-6 h-6 stroke-[2]" />
+                <Heart className="w-6 h-6 stroke-[2]" aria-hidden="true" />
               </div>
-              <ArrowRight className="entry-card-arrow text-[#294D6B] w-5 h-5" />
+              <ArrowRight className="entry-card-arrow text-[#294D6B] w-5 h-5" aria-hidden="true" />
             </div>
-            <h2 className="entry-card-title">I am a patient documenting an incident</h2>
+            <h2 className="entry-card-title">Patient Portal</h2>
             <p className="entry-card-desc">
-              Record fragmented accounts, symptoms, care, or voice notes in a calm environment. Review AI-organized narratives and manage sharing consent separately.
+              Document fragmented or incomplete health experiences at your pace. Review, correct, approve, or reject AI-assisted organization; manage sharing consent separately.
             </p>
           </div>
           <div className="entry-card-badges">
-            <span className="badge badge-blue">Private Space</span>
+            <span className="badge badge-blue">Patient-Controlled</span>
             <span className="badge badge-amber">Self-Paced</span>
           </div>
         </Link>
@@ -211,17 +225,17 @@ export default function LandingPage() {
           <div className="entry-card-top">
             <div className="entry-card-header-row">
               <div className="entry-card-icon">
-                <Fingerprint className="w-6 h-6 stroke-[2]" />
+                <Fingerprint className="w-6 h-6 stroke-[2]" aria-hidden="true" />
               </div>
-              <ArrowRight className="entry-card-arrow text-[#C5A77B] w-5 h-5" />
+              <ArrowRight className="entry-card-arrow text-[#C5A77B] w-5 h-5" aria-hidden="true" />
             </div>
-            <h2 className="entry-card-title">I am an authorized professional</h2>
+            <h2 className="entry-card-title">Professional Portal</h2>
             <p className="entry-card-desc">
-              Review patient-authorized narratives, corroborated clinical chronologies, uploaded supporting records, and time-stamped case dockets under strict consent.
+              Review clearer patient-reported histories and AI-assisted narratives when authorized. Built for clinical documentation and communication—not diagnosis or treatment decisions.
             </p>
           </div>
           <div className="entry-card-badges">
-            <span className="badge badge-amber">Healthcare &amp; Legal</span>
+            <span className="badge badge-amber">Clinical Documentation</span>
             <span className="badge badge-blue">Consent-Based Access</span>
           </div>
         </Link>
@@ -236,7 +250,7 @@ export default function LandingPage() {
       >
         <div className="how-it-works-inner">
           <div className="how-it-works-header">
-            <p className="how-kicker">A GENTLER WAY FORWARD</p>
+            <p className="how-kicker">PATIENT-LED HISTORY RECONSTRUCTION</p>
             <h2 id="how-it-works-heading" className="how-heading">
               From fragments to clarity.
             </h2>
@@ -255,7 +269,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Three Light Editorial Steps */}
+            {/* Five patient-led steps */}
             <div className="how-steps-grid">
               {HOW_IT_WORKS_STEPS.map((step, index) => {
                 const Icon = step.icon;
@@ -266,7 +280,7 @@ export default function LandingPage() {
                   >
                     <div className="how-step-marker-row">
                       <div className="how-step-icon-circle" aria-hidden="true">
-                        <Icon className="w-4 h-4 text-[#294D6B]" />
+                        <Icon className="w-4 h-4 text-[#294D6B]" aria-hidden="true" />
                       </div>
                       <span className="how-step-number">{step.number}</span>
                     </div>
@@ -286,23 +300,23 @@ export default function LandingPage() {
       <section className="principles-strip relative z-10" aria-label="Responsible AI Principles">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-xs text-[#243E57]">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#C5A77B] shrink-0" />
+            <ShieldCheck className="w-4 h-4 text-[#C5A77B] shrink-0" aria-hidden="true" />
             <span className="font-medium text-[#172D46]">No credibility scoring</span>
           </div>
           <div className="flex items-center gap-2">
-            <FileText className="w-4 h-4 text-[#294D6B] shrink-0" />
+            <FileText className="w-4 h-4 text-[#294D6B] shrink-0" aria-hidden="true" />
             <span className="font-medium text-[#172D46]">Original words preserved verbatim</span>
           </div>
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#1E6B52] shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#1E6B52] shrink-0" aria-hidden="true" />
             <span className="font-medium text-[#172D46]">Patient approval is separate from sharing consent</span>
           </div>
           <div className="flex items-center gap-2">
-            <Brain className="w-4 h-4 text-[#C5A77B] shrink-0" />
+            <Brain className="w-4 h-4 text-[#C5A77B] shrink-0" aria-hidden="true" />
             <span className="font-medium text-[#172D46]">AI assists, humans decide</span>
           </div>
           <div className="flex items-center gap-2">
-            <Stethoscope className="w-4 h-4 text-[#294D6B] shrink-0" />
+            <Stethoscope className="w-4 h-4 text-[#294D6B] shrink-0" aria-hidden="true" />
             <span className="font-medium text-[#172D46]">Patient-reported; not a diagnosis</span>
           </div>
         </div>
@@ -325,7 +339,7 @@ export default function LandingPage() {
               </div>
               <p className="font-script landing-footer-tagline">Every fragment matters.</p>
               <p className="landing-footer-summary">
-                A trauma-informed platform helping patients assemble fragmented medical-legal accounts at their own pace while preserving original voice and explicit consent.
+                Fragments First helps patients organize fragmented health experiences into clearer patient-reported histories for clinical communication. It supports documentation, not diagnosis or treatment decisions.
               </p>
             </div>
 
@@ -366,7 +380,7 @@ export default function LandingPage() {
             <div className="landing-footer-legal">
               <span>&copy; {CURRENT_YEAR} Fragments First.</span>
               <span className="landing-footer-sep" aria-hidden="true">·</span>
-              <span>AI-assisted documentation. Not a medical diagnosis or legal determination.</span>
+              <span>Supports documentation and communication—not diagnosis or treatment decisions.</span>
             </div>
 
             {!reducedMotion && (
@@ -379,12 +393,12 @@ export default function LandingPage() {
               >
                 {motionPaused ? (
                   <>
-                    <Play className="w-3 h-3 text-[#F3DDA9]" />
+                    <Play className="w-3 h-3 text-[#F3DDA9]" aria-hidden="true" />
                     <span>Resume motion</span>
                   </>
                 ) : (
                   <>
-                    <Pause className="w-3 h-3 text-[#F3DDA9]" />
+                    <Pause className="w-3 h-3 text-[#F3DDA9]" aria-hidden="true" />
                     <span>Pause motion</span>
                   </>
                 )}

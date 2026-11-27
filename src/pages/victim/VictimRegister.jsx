@@ -283,7 +283,7 @@ export default function VictimRegister() {
   return (
     <AuthLayout
       variant="patient"
-      badgeLabel="Patient Space · Trauma-Informed Care"
+      badgeLabel="Patient Portal · Trauma-Informed Care"
       headline="A space for your story."
       cursiveAccent="Begin wherever you are."
       supportingText="Set up your account with a chosen display alias. Document fragments at your own pace, organize records with AI assistance, and choose what you share."

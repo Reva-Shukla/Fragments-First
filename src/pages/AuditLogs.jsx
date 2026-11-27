@@ -133,7 +133,7 @@ export const AuditLogs = () => {
                 <th className="py-3 px-4">Record ID</th>
                 <th className="py-3 px-4">Timestamp</th>
                 <th className="py-3 px-4">Action Type</th>
-                <th className="py-3 px-4">Authority Actor</th>
+                <th className="py-3 px-4">Professional Actor</th>
                 <th className="py-3 px-4">Action Narrative</th>
                 <th className="py-3 px-4 text-right">IP Address</th>
               </tr>
