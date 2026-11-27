@@ -10,7 +10,9 @@ import {
   CheckCircle2,
   ShieldCheck,
   LogOut,
+  Info,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { SidebarBrandHeader, SidebarDecorativeFooter } from './SidebarChrome';
 
@@ -98,6 +100,13 @@ export const Sidebar = ({ mobileOpen, setMobileOpen }) => {
 
         {/* Unobstructed Logout Control */}
         <div className="ff-sidebar-actions-bar">
+          <Link
+            to="/ai-transparency"
+            className="mb-1 flex min-h-8 items-center gap-2 rounded-lg px-3 py-1.5 text-[11px] font-medium text-[#8FAFC4] transition-colors hover:bg-white/5 hover:text-[#E8E4DC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C5A77B]"
+          >
+            <Info className="h-3.5 w-3.5 shrink-0 text-[#C5A77B]" aria-hidden="true" />
+            <span>AI Transparency &amp; Evaluation</span>
+          </Link>
           <button
             type="button"
             id="authority-sidebar-logout-btn"

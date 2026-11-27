@@ -362,6 +362,11 @@ export default function LandingPage() {
                     How It Works
                   </a>
                 </li>
+                <li>
+                  <Link to="/ai-transparency" className="landing-footer-nav-link landing-focus-ring" id="footer-ai-transparency-link">
+                    AI Transparency &amp; Evaluation
+                  </Link>
+                </li>
               </ul>
             </div>
 

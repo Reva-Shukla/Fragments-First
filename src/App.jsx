@@ -22,6 +22,7 @@ import { AuditLogs } from './pages/AuditLogs';
 
 // Victim Portal Page Imports (Scoped styling)
 import LandingPage from './pages/LandingPage';
+import AiTransparency from './pages/AiTransparency';
 import VictimRegister from './pages/victim/VictimRegister';
 import VictimLogin from './pages/victim/VictimLogin';
 import VictimDashboard from './pages/victim/VictimDashboard';
@@ -105,6 +106,9 @@ export default function App() {
                   <Route path="help" element={<HelpGuidance />} />
                 </Route>
               </Route>
+
+              {/* Public AI transparency and evaluation status */}
+              <Route path="/ai-transparency" element={<AiTransparency />} />
 
               {/* ────────────────────────────────────────────────────────────
                   PROFESSIONAL / AUTHORITY PORTAL SPACE (Preserved Navy + Beige)
