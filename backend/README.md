@@ -108,9 +108,10 @@ python -m pytest 'E:\fragments_first\backend\tests' -q
   restricted to no sharing at startup and require patient re-consent. Existing
   case and narrative data is not deleted.
 - Statement records persist original text, versions, draft/status fields, and
-  approval metadata. Reconstruction persists a text plus uncertainty/missing
-  arrays and an `ai_source` label, but not structured clinical fields or source
-  spans. Timeline `source_id` is not linked to a statement version.
+  approval metadata. Guided intake persists separately and is snapshotted for
+  each reconstruction. Reconstruction stores uncertainty, missing information,
+  the source mode, and validated original-narrative excerpts with exact spans.
+  Timeline provenance is limited to supported source types.
 - Grants and revocations increment `consent_version` and persist a
   versioned `ConsentReceipt` plus a content-free audit event.
   `GET /api/cases/{case_id}/consent/receipts` is patient-owner only.
@@ -126,8 +127,9 @@ python -m pytest 'E:\fragments_first\backend\tests' -q
   patient/case IDs cannot grant privileges.
 - Evidence, legacy verification/contradiction/investigation outputs, and
   legacy reports do not have sufficient medical approval provenance. They are
-  unavailable to professionals; report generation is blocked for them. The
-  patient owner can access their own evidence and reports.
+  unavailable to professionals. The patient owner can download a private PDF
+  from Supporting Records. The export uses stored records and makes no new
+  provider calls. The professional Reports view summarizes consent-scoped data.
 - Consent expiry is recorded idempotently at application startup or the next
   authenticated case access after its expiry. There is no background expiry
   scheduler; deployments that require exact-time expiry notifications need
@@ -136,8 +138,8 @@ python -m pytest 'E:\fragments_first\backend\tests' -q
   there is no versioned Alembic migration history. Startup adds
   `consent_version`, creates the receipt table, restricts legacy broad/unreceipted
   grants, and records consent expiry when detected.
-- The reconstruction demo fallback contains generic non-medical missing-context
-  wording. It is labeled demo output; do not treat it as a medical result.
+- Demo reconstruction is labeled and uses synthetic or patient-supplied text.
+  Live provider errors are reported to the caller and never trigger demo output.
 - Transcription is unavailable by default. When enabled, it requires explicit
   transcription consent and authenticated access; uploaded audio is not
   persisted.
