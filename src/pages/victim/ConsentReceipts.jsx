@@ -142,15 +142,14 @@ export default function ConsentReceipts() {
   const [cases, setCases] = useState([]);
   const [selectedCaseId, setSelectedCaseId] = useState('');
   const [investigators, setInvestigators] = useState([]);
-  const [selectedInvestigatorId, setSelectedInvestigatorId] = useState('');
+  const [reviewerSelection, setReviewerSelection] = useState(null);
   const [receipts, setReceipts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [recordsError, setRecordsError] = useState('');
   const [investigatorError, setInvestigatorError] = useState('');
   const [updatingConsent, setUpdatingConsent] = useState(false);
   const [assigningReviewer, setAssigningReviewer] = useState(false);
-  const [consentHistory, setConsentHistory] = useState([]);
-  const [consentHistoryError, setConsentHistoryError] = useState('');
+  const [consentResult, setConsentResult] = useState(null);
 
   const [expiryDays, setExpiryDays] = useState('30');
 
@@ -181,9 +180,6 @@ export default function ConsentReceipts() {
           throw new Error('The professional list response was not in the expected format.');
         }
         setInvestigators(invList);
-        if (invList.length > 0) {
-          setSelectedInvestigatorId(String(invList[0].id));
-        }
       } catch (error) {
         setInvestigators([]);
         setInvestigatorError(error.response?.data?.detail || error.message || 'Assigned professionals could not be loaded.');
@@ -225,32 +221,35 @@ export default function ConsentReceipts() {
   }, [reloadData]);
 
   const activeCase = cases.find((c) => String(c.id) === String(selectedCaseId));
+  const selectedInvestigatorId = reviewerSelection?.caseId === selectedCaseId
+    ? reviewerSelection?.id ?? ''
+    : String(activeCase?.investigator_id ?? investigators[0]?.id ?? '');
+  const currentConsentResult = consentResult?.caseItem === activeCase ? consentResult : null;
+  const consentHistory = currentConsentResult?.items ?? [];
+  const consentHistoryError = currentConsentResult?.error ?? '';
 
   useEffect(() => {
-    if (activeCase) {
-      if (activeCase.investigator_id) {
-        setSelectedInvestigatorId(String(activeCase.investigator_id));
-      }
-      casesApi
+    if (!activeCase) return;
+    let active = true;
+    casesApi
         .consentReceipts(activeCase.id)
         .then(({ data }) => {
           if (!Array.isArray(data)) throw new Error('The consent history response was not in the expected format.');
-          setConsentHistory(data.map((receipt) => ({
+          if (!active) return;
+          const items = data.map((receipt) => ({
             id: receipt.id,
             action: `${String(receipt.action || 'event').toUpperCase()} · version ${receipt.version ?? 'unavailable'}`,
             details: `Scope: ${receipt.scope || 'unavailable'}; granted: ${receipt.consent_granted ? 'yes' : 'no'}; revoked: ${receipt.consent_revoked ? 'yes' : 'no'}`,
             timestamp: receipt.created_at,
-          })));
-          setConsentHistoryError('');
+          }));
+          setConsentResult({ caseItem: activeCase, items });
         })
         .catch((error) => {
-          setConsentHistory([]);
-          setConsentHistoryError(error.response?.data?.detail || error.message || 'Consent history could not be loaded.');
+          if (!active) return;
+          const detail = error.response?.data?.detail;
+          setConsentResult({ caseItem: activeCase, error: typeof detail === 'string' ? detail : error.message || 'Consent history could not be loaded.' });
         });
-    } else {
-      setConsentHistory([]);
-      setConsentHistoryError('');
-    }
+    return () => { active = false; };
   }, [activeCase]);
 
   const handleGrantConsent = async () => {
@@ -394,7 +393,7 @@ export default function ConsentReceipts() {
                   id="reviewer-select"
                   className="form-select text-xs flex-1"
                   value={selectedInvestigatorId}
-                  onChange={(e) => setSelectedInvestigatorId(e.target.value)}
+                  onChange={(e) => setReviewerSelection({ caseId: selectedCaseId, id: e.target.value })}
                 >
                   <option value="">— Select a health professional —</option>
                   {investigators.map((inv) => (
@@ -516,6 +515,8 @@ export default function ConsentReceipts() {
           </div>
           {consentHistoryError ? (
             <p role="alert" className="text-xs text-[#9B2C2C] mb-0">{consentHistoryError}</p>
+          ) : !currentConsentResult ? (
+            <p role="status" className="text-xs">Loading consent history…</p>
           ) : consentHistory.length === 0 ? (
             <p className="text-xs text-[#5E7A91] mb-0">
               No history events were returned for this health history.

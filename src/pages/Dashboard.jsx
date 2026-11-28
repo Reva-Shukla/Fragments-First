@@ -31,7 +31,8 @@ function hasActiveConsent(caseItem) {
 }
 
 function getErrorMessage(error) {
-  return error.response?.data?.detail || error.message || 'Could not load recent submissions.';
+  const detail = error.response?.data?.detail;
+  return typeof detail === 'string' ? detail : error.message || 'Could not load recent submissions.';
 }
 
 function formatStatus(status) {
@@ -53,27 +54,19 @@ export const Dashboard = () => {
     dashboardStatsError,
     loading: casesLoading,
     error: casesError,
-    fetchCases,
+    refreshAll,
   } = useCase();
-  const [recentSubmissions, setRecentSubmissions] = useState([]);
-  const [submissionsLoading, setSubmissionsLoading] = useState(true);
-  const [submissionsError, setSubmissionsError] = useState('');
+  const [submissionsResult, setSubmissionsResult] = useState(null);
+  const currentResult = submissionsResult?.cases === cases ? submissionsResult : null;
+  const recentSubmissions = currentResult?.items ?? [];
+  const submissionsLoading = cases.length > 0 && !currentResult;
+  const submissionsError = currentResult?.error ?? '';
   const prefix = location.pathname.startsWith('/professional') ? '/professional' : '/authority';
 
   useEffect(() => {
     let active = true;
 
-    if (cases.length === 0) {
-      setRecentSubmissions([]);
-      setSubmissionsError('');
-      setSubmissionsLoading(false);
-      return () => {
-        active = false;
-      };
-    }
-
-    setSubmissionsLoading(true);
-    setSubmissionsError('');
+    if (cases.length === 0) return;
 
     Promise.all(
       cases.map(async (caseItem) => {
@@ -97,15 +90,11 @@ export const Dashboard = () => {
           .flat()
           .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
           .slice(0, 5);
-        setRecentSubmissions(submissions);
+        setSubmissionsResult({ cases, items: submissions });
       })
       .catch((error) => {
         if (!active) return;
-        setRecentSubmissions([]);
-        setSubmissionsError(getErrorMessage(error));
-      })
-      .finally(() => {
-        if (active) setSubmissionsLoading(false);
+        setSubmissionsResult({ cases, error: getErrorMessage(error) });
       });
 
     return () => {
@@ -185,12 +174,10 @@ export const Dashboard = () => {
           {casesError && <p>Patient records are unavailable: {casesError}</p>}
           {dashboardStatsError && <p>Overview statistics are unavailable: {dashboardStatsError}</p>}
           {submissionsError && <p>Recent submissions are unavailable: {submissionsError}</p>}
-          {casesError && (
-            <button type="button" onClick={fetchCases} className="inline-flex items-center gap-1.5 font-semibold underline">
-              <RefreshCw className="w-3.5 h-3.5" />
-              Retry patient records
-            </button>
-          )}
+          <button type="button" onClick={refreshAll} disabled={casesLoading} className="inline-flex items-center gap-1.5 font-semibold underline">
+            <RefreshCw className="w-3.5 h-3.5" />
+            Retry dashboard
+          </button>
         </div>
       )}
 

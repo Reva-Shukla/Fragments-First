@@ -6,6 +6,7 @@ const AuthContext = createContext(null);
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     try {
+      if (!localStorage.getItem('ff_token')) return null;
       const raw = localStorage.getItem('ff_user');
       return raw ? JSON.parse(raw) : null;
     } catch {
@@ -23,10 +24,7 @@ export const AuthProvider = ({ children }) => {
   // Verify and refresh session on mount via /api/auth/me
   useEffect(() => {
     const token = localStorage.getItem('ff_token');
-    if (!token) {
-      setLoading(false);
-      return;
-    }
+    if (!token) return;
 
     let isMounted = true;
     authApi
@@ -38,6 +36,9 @@ export const AuthProvider = ({ children }) => {
           if (data?.is_demo) {
             localStorage.setItem('ff_demo_session', 'true');
             setDemoSessionFlag(true);
+          } else {
+            localStorage.removeItem('ff_demo_session');
+            setDemoSessionFlag(false);
           }
         }
       })

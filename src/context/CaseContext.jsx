@@ -480,8 +480,12 @@ export const CaseProvider = ({ children }) => {
         setCaseDetailsLoading(false);
       }
     } catch (err) {
-      console.error('Failed to load cases from backend:', err);
-      setError(err.response?.data?.detail || 'Failed to load cases.');
+      detailLoadRequestRef.current += 1;
+      setCaseDetailsLoading(false);
+      setCases([]);
+      setCurrentCaseId(null);
+      const detail = err.response?.data?.detail;
+      setError(typeof detail === 'string' ? detail : 'Failed to load cases.');
     } finally {
       setLoading(false);
     }
