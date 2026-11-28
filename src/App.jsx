@@ -1,6 +1,6 @@
 import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { CaseProvider } from './context/CaseContext';
 import { AppLayout } from './components/layout/AppLayout';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -64,12 +64,17 @@ function VictimSpaceLayout() {
   );
 }
 
+function SessionCaseProvider({ children }) {
+  const { currentUser } = useAuth();
+  return <CaseProvider key={currentUser?.id ?? 'signed-out'}>{children}</CaseProvider>;
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
         <AuthProvider>
-          <CaseProvider>
+          <SessionCaseProvider>
             <Routes>
               {/* ────────────────────────────────────────────────────────────
                   PUBLIC LANDING & PATIENT / VICTIM PORTAL SPACE (Scoped victim-theme)
@@ -197,7 +202,7 @@ export default function App() {
                   ──────────────────────────────────────────────────────────── */}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
-          </CaseProvider>
+          </SessionCaseProvider>
         </AuthProvider>
       </BrowserRouter>
     </ErrorBoundary>

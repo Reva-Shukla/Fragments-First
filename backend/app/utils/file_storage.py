@@ -1,4 +1,6 @@
+from io import BytesIO
 import os
+from zipfile import BadZipFile, ZipFile
 import re
 import uuid
 from pathlib import Path
@@ -8,7 +10,6 @@ from app.core.config import settings
 ALLOWED_EXTENSIONS = {
     "pdf": "pdf",
     "docx": "docx",
-    "doc": "docx",
     "txt": "txt",
     "csv": "txt",
     "log": "txt",
@@ -25,9 +26,9 @@ ALLOWED_EXTENSIONS = {
 
 def sanitize_filename(filename: str) -> str:
     """Removes unsafe characters from filenames to avoid path traversal."""
-    filename = os.path.basename(filename)
+    filename = filename.replace("\\", "/").rsplit("/", 1)[-1]
     filename = re.sub(r'[^a-zA-Z0-9_.-]', '_', filename)
-    return filename
+    return filename[-180:]
 
 
 def validate_file_size(file_size_bytes: int) -> None:
@@ -40,13 +41,54 @@ def validate_file_size(file_size_bytes: int) -> None:
         )
 
 
+def stored_file(path: str, directory: str | Path) -> Path:
+    """Resolve a database file reference within its expected storage directory."""
+    target = Path(path).resolve()
+    root = Path(directory).resolve()
+    if not target.is_relative_to(root) or not target.is_file():
+        raise HTTPException(404, "File is unavailable.")
+    return target
+
+
+def validate_file_content(content: bytes, extension: str) -> None:
+    if extension == "pdf":
+        valid = content.startswith(b"%PDF-")
+    elif extension == "docx":
+        try:
+            with ZipFile(BytesIO(content)) as document:
+                entries = document.infolist()
+                names = {item.filename for item in entries}
+                valid = (
+                    {"[Content_Types].xml", "word/document.xml"} <= names
+                    and len(entries) <= 2000
+                    and sum(item.file_size for item in entries) <= settings.MAX_UPLOAD_SIZE_MB * 4 * 1024 * 1024
+                )
+        except BadZipFile:
+            valid = False
+    elif extension in ("txt", "csv", "log"):
+        valid = bool(content) and b"\x00" not in content
+    else:
+        valid = {
+            "png": content.startswith(b"\x89PNG\r\n\x1a\n"),
+            "jpg": content.startswith(b"\xff\xd8\xff"),
+            "jpeg": content.startswith(b"\xff\xd8\xff"),
+            "webp": content.startswith(b"RIFF") and content[8:12] == b"WEBP",
+            "wav": content.startswith(b"RIFF") and content[8:12] == b"WAVE",
+            "mp3": content.startswith(b"ID3") or (len(content) > 1 and content[0] == 0xFF and content[1] & 0xE0 == 0xE0),
+            "m4a": content[4:8] == b"ftyp",
+            "ogg": content.startswith(b"OggS"),
+        }[extension]
+    if not valid:
+        raise HTTPException(415, "The file contents do not match a supported format.")
+
+
 def save_upload_file(file: UploadFile, case_id: int) -> tuple[str, str, str, int]:
     """
     Saves an uploaded file to secure storage directory under case subdirectory.
     Returns: (saved_relative_path, original_filename, detected_file_type, file_size)
     """
-    original_filename = file.filename or "uploaded_file"
-    safe_name = sanitize_filename(original_filename)
+    original_filename = sanitize_filename(file.filename or "uploaded_file")
+    safe_name = original_filename
     
     ext = safe_name.split(".")[-1].lower() if "." in safe_name else ""
     if ext not in ALLOWED_EXTENSIONS:
@@ -55,21 +97,23 @@ def save_upload_file(file: UploadFile, case_id: int) -> tuple[str, str, str, int
             detail=f"File type '{ext}' is not supported. Allowed extensions: {list(ALLOWED_EXTENSIONS.keys())}"
         )
     
-    file_type = ALLOWED_EXTENSIONS[ext]
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    content = file.file.read(max_bytes + 1)
+    file_size = len(content)
+    validate_file_size(file_size)
+    validate_file_content(content, ext)
+
+    root = Path(settings.UPLOAD_DIR).resolve()
+    case_folder = (root / f"case_{case_id}").resolve()
+    if case_folder != root / f"case_{case_id}":
+        raise HTTPException(503, "Case storage is unavailable.")
+    case_folder.mkdir(parents=True, exist_ok=True)
     
-    # Save into uploads/case_<id>/<uuid>_<filename>
-    case_folder = os.path.join(settings.UPLOAD_DIR, f"case_{case_id}")
-    os.makedirs(case_folder, exist_ok=True)
-    
-    unique_prefix = uuid.uuid4().hex[:8]
+    unique_prefix = uuid.uuid4().hex
     stored_filename = f"{unique_prefix}_{safe_name}"
     target_path = os.path.join(case_folder, stored_filename)
     
-    content = file.file.read()
-    file_size = len(content)
-    validate_file_size(file_size)
-    
-    with open(target_path, "wb") as f:
+    with open(target_path, "xb") as f:
         f.write(content)
         
     return target_path, original_filename, ext, file_size

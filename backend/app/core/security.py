@@ -42,7 +42,10 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
 def decode_access_token(token: str) -> Optional[dict]:
     """Decodes and validates a JWT access token."""
     try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        payload = jwt.decode(
+            token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM],
+            options={"require": ["exp", "sub", "id"]},
+        )
         return payload
     except jwt.ExpiredSignatureError:
         raise HTTPException(
@@ -52,6 +55,14 @@ def decode_access_token(token: str) -> Optional[dict]:
         )
     except jwt.PyJWTError:
         return None
+
+
+def is_demo_identity(email: str) -> bool:
+    return email.casefold() in (settings.DEMO_VICTIM_EMAIL.casefold(), settings.DEMO_INVESTIGATOR_EMAIL.casefold())
+
+
+def demo_identity_disabled(email: str) -> bool:
+    return is_demo_identity(email) and (settings.is_production or not settings.LOCAL_DEMO_MODE)
 
 
 def get_current_user(
@@ -73,7 +84,7 @@ def get_current_user(
         raise credentials_exception
 
     user = db.query(User).filter(User.email == email).first()
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or demo_identity_disabled(email) or type(payload["id"]) is not int or payload["id"] != user.id:
         raise credentials_exception
     return user
 

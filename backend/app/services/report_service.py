@@ -1,6 +1,8 @@
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
+from xml.sax.saxutils import escape
 from typing import Dict, Any, List, Optional
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
@@ -9,6 +11,10 @@ from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable, KeepTogether
 )
 from app.core.config import settings
+
+
+def pdf_text(value) -> str:
+    return escape(str(value))
 
 
 class ReportService:
@@ -35,9 +41,9 @@ class ReportService:
         case_id = case_data.get("id", "0")
         
         if not output_filename:
-            output_filename = f"case_{case_id}_investigation_report_{timestamp_str}.pdf"
+            output_filename = f"case_{case_id}_health_history_{timestamp_str}_{uuid4().hex}.pdf"
             
-        file_path = os.path.join(settings.REPORTS_DIR, output_filename)
+        file_path = os.path.join(settings.REPORTS_DIR, Path(output_filename).name)
 
         doc = SimpleDocTemplate(
             file_path,
@@ -113,8 +119,8 @@ class ReportService:
         story = []
 
         # 1. Header & Title
-        story.append(Paragraph("FRAGMENT FIRST | FORENSIC INVESTIGATION REPORT", subtitle_style))
-        story.append(Paragraph(f"Case #{case_id}: {case_data.get('title', 'Untitled Case')}", title_style))
+        story.append(Paragraph("FRAGMENTS FIRST | PRIVATE PATIENT HISTORY", subtitle_style))
+        story.append(Paragraph(f"Case #{case_id}: {pdf_text(case_data.get('title', 'Untitled Case'))}", title_style))
         story.append(HRFlowable(width="100%", thickness=2, color=PRIMARY_COLOR, spaceAfter=12))
 
         # Case Meta Table
@@ -123,7 +129,7 @@ class ReportService:
                 Paragraph("<b>Date Generated:</b>", body_style),
                 Paragraph(datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), body_style),
                 Paragraph("<b>Status:</b>", body_style),
-                Paragraph(case_data.get("status", "open").upper(), body_style)
+                Paragraph(pdf_text(case_data.get("status", "open").upper()), body_style)
             ],
             [
                 Paragraph("<b>Victim ID:</b>", body_style),
@@ -159,7 +165,7 @@ class ReportService:
         story.append(Paragraph("1. Original Victim Statement (Permanently Preserved)", section_heading))
         if original_statements:
             for s in original_statements:
-                v_text = f"<b>Statement #{s.get('id', '')} (Version {s.get('version', 1)}):</b><br/>{s.get('original_text', '')}"
+                v_text = f"<b>Statement #{s.get('id', '')} (Version {s.get('version', 1)}):</b><br/>{pdf_text(s.get('original_text', ''))}"
                 story.append(Paragraph(v_text, body_style))
                 story.append(Spacer(1, 5))
         else:
@@ -171,10 +177,10 @@ class ReportService:
         if approved_reconstructions:
             for r in approved_reconstructions:
                 app_status = "Approved by Victim" if r.get("is_approved") else "Pending Victim Approval"
-                r_text = f"<b>Reconstruction #{r.get('id', '')} [{app_status}]:</b><br/>{r.get('reconstructed_statement', '')}"
+                r_text = f"<b>Reconstruction #{r.get('id', '')} [{app_status}]:</b><br/>{pdf_text(r.get('reconstructed_statement', ''))}"
                 story.append(Paragraph(r_text, body_style))
                 if r.get("preserved_uncertainties"):
-                    story.append(Paragraph(f"<i>Preserved Uncertainties:</i> {', '.join(r.get('preserved_uncertainties', []))}", italic_notice))
+                    story.append(Paragraph(f"<i>Preserved Uncertainties:</i> {pdf_text(', '.join(r.get('preserved_uncertainties', [])))}", italic_notice))
                 story.append(Spacer(1, 5))
         else:
             story.append(Paragraph("No reconstructions approved yet.", italic_notice))
@@ -197,8 +203,8 @@ class ReportService:
                 
                 claims_table_data.append([
                     Paragraph(str(c.get("id")), body_style),
-                    Paragraph(c.get("claim_text", ""), body_style),
-                    Paragraph("<br/>".join(entities) if entities else "None flagged", italic_notice)
+                    Paragraph(pdf_text(c.get("claim_text", "")), body_style),
+                    Paragraph("<br/>".join(map(pdf_text, entities)) if entities else "None flagged", italic_notice)
                 ])
             c_table = Table(claims_table_data, colWidths=[35, 325, 170])
             c_table.setStyle(TableStyle([
@@ -226,9 +232,9 @@ class ReportService:
                 snippet = (ev.get("extracted_text") or "No text content")[:120].replace("\n", " ") + "..."
                 ev_data.append([
                     Paragraph(str(ev.get("id")), body_style),
-                    Paragraph(ev.get("original_filename") or ev.get("filename", ""), body_style),
-                    Paragraph(ev.get("file_type", "").upper(), body_style),
-                    Paragraph(snippet, italic_notice)
+                    Paragraph(pdf_text(ev.get("original_filename") or ev.get("filename", "")), body_style),
+                    Paragraph(pdf_text(ev.get("file_type", "").upper()), body_style),
+                    Paragraph(pdf_text(snippet), italic_notice)
                 ])
             ev_table = Table(ev_data, colWidths=[35, 160, 65, 270])
             ev_table.setStyle(TableStyle([
@@ -254,13 +260,13 @@ class ReportService:
             for v in verifications:
                 status_val = v.get("status", "Unverified")
                 status_color = "#276749" if status_val == "Supported" else ("#C53030" if status_val == "Contradicted" else "#B7791F")
-                status_html = f"<font color='{status_color}'><b>{status_val}</b></font>"
+                status_html = f"<font color='{status_color}'><b>{pdf_text(status_val)}</b></font>"
                 
-                exp = f"{v.get('explanation', '')}<br/>"
+                exp = f"{pdf_text(v.get('explanation', ''))}<br/>"
                 if v.get("evidence_ids"):
-                    exp += f"<i>Referenced Evidence IDs:</i> {v.get('evidence_ids')}<br/>"
+                    exp += f"<i>Referenced Evidence IDs:</i> {pdf_text(v.get('evidence_ids'))}<br/>"
                 if v.get("limitations"):
-                    exp += f"<i>Limitations:</i> {', '.join(v.get('limitations'))}"
+                    exp += f"<i>Limitations:</i> {pdf_text(', '.join(v.get('limitations')))}"
 
                 v_data.append([
                     Paragraph(str(v.get("claim_id")), body_style),
@@ -285,15 +291,15 @@ class ReportService:
         if contradictions:
             for c in contradictions:
                 disc_text = (
-                    f"<b>Discrepancy [{c.get('contradiction_id', 'DISC')}]:</b> {c.get('discrepancy_explanation', '')}<br/>"
-                    f"<i>Conflicting Claim IDs:</i> {c.get('conflicting_claim_ids', [])} | "
-                    f"<i>Relevant Evidence:</i> {c.get('relevant_evidence_ids', [])}<br/>"
-                    f"<i>Uncertainties:</i> {', '.join(c.get('uncertainties', []))}"
+                    f"<b>Discrepancy [{pdf_text(c.get('contradiction_id', 'DISC'))}]:</b> {pdf_text(c.get('discrepancy_explanation', ''))}<br/>"
+                    f"<i>Conflicting Claim IDs:</i> {pdf_text(c.get('conflicting_claim_ids', []))} | "
+                    f"<i>Relevant Evidence:</i> {pdf_text(c.get('relevant_evidence_ids', []))}<br/>"
+                    f"<i>Uncertainties:</i> {pdf_text(', '.join(c.get('uncertainties', [])))}"
                 )
                 story.append(Paragraph(disc_text, body_style))
                 story.append(Spacer(1, 5))
         else:
-            story.append(Paragraph("No critical contradictory evidence discovered between records.", italic_notice))
+            story.append(Paragraph("No discrepancy analysis is included in this export.", italic_notice))
         story.append(Spacer(1, 10))
 
         # 9. Chronological Timeline
@@ -306,9 +312,9 @@ class ReportService:
             ]]
             for ev in timeline_events:
                 t_data.append([
-                    Paragraph(ev.get("date_time_str") or "Unknown", body_style),
-                    Paragraph(ev.get("time_precision", "approximate").capitalize(), italic_notice),
-                    Paragraph(ev.get("description", ""), body_style)
+                    Paragraph(pdf_text(ev.get("date_time_str") or "Unknown"), body_style),
+                    Paragraph(pdf_text(ev.get("time_precision", "approximate").capitalize()), italic_notice),
+                    Paragraph(pdf_text(ev.get("description", "")), body_style)
                 ])
             t_table = Table(t_data, colWidths=[110, 80, 340])
             t_table.setStyle(TableStyle([
@@ -329,10 +335,10 @@ class ReportService:
             for inv in investigations:
                 h_type = "COUNTERFACTUAL ANALYSIS" if inv.get("is_counterfactual") else "INVESTIGATIVE HYPOTHESIS"
                 h_text = (
-                    f"<b>[{h_type}] {inv.get('label', '')}:</b><br/>"
-                    f"{inv.get('hypothesis_text', '')}<br/>"
-                    f"<i>Assumptions:</i> {', '.join(inv.get('assumptions', []))}<br/>"
-                    f"<i>Missing Information Required:</i> {', '.join(inv.get('missing_information', []))}"
+                    f"<b>[{h_type}] {pdf_text(inv.get('label', ''))}:</b><br/>"
+                    f"{pdf_text(inv.get('hypothesis_text', ''))}<br/>"
+                    f"<i>Assumptions:</i> {pdf_text(', '.join(inv.get('assumptions', [])))}<br/>"
+                    f"<i>Missing Information Required:</i> {pdf_text(', '.join(inv.get('missing_information', [])))}"
                 )
                 story.append(Paragraph(h_text, body_style))
                 story.append(Spacer(1, 6))
@@ -343,7 +349,7 @@ class ReportService:
         # Footer Signature & Disclaimer
         story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#CBD5E0"), spaceAfter=10))
         story.append(Paragraph(
-            "CONFIDENTIAL LEGAL WORK PRODUCT - FOR AUTHORIZED HUMAN INVESTIGATIVE AND LEGAL USE ONLY. "
+            "PRIVATE PATIENT COPY. This report supports documentation and does not establish clinical findings. "
             "Fragment First Platform strictly prohibits using AI reconstruction outputs to determine individual credibility.",
             italic_notice
         ))

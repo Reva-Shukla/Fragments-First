@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional, Literal
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, field_validator
 
 
 class UserRole(str):
@@ -26,6 +26,14 @@ class UserCreate(UserBase):
         max_length=50,
         description="Chosen display alias (pseudonymous username). Must be unique.",
     )
+
+
+    @field_validator("password")
+    @classmethod
+    def bcrypt_input_limit(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Password must be at most 72 UTF-8 bytes")
+        return value
 
 
 class UserLogin(BaseModel):

@@ -1,9 +1,11 @@
 import os
+from pathlib import Path
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.security import get_current_user, require_roles
 from app.core.audit import create_audit_log
 from app.database.session import get_db
@@ -15,14 +17,16 @@ from app.schemas.evidence import (
     EvidenceListResponse,
     EvidenceExtractResponse
 )
-from app.utils.file_storage import save_upload_file
+from app.utils.file_storage import save_upload_file, stored_file
 from app.utils.text_extraction import extract_file_content
 from app.routes.deps import require_patient_owner
+
+from app.core.rate_limit import limit_processing
 
 router = APIRouter(prefix="/evidence", tags=["Evidence Management"])
 
 
-@router.post("/upload", response_model=EvidenceResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/upload", dependencies=[Depends(limit_processing)], response_model=EvidenceResponse, status_code=status.HTTP_201_CREATED)
 def upload_evidence(
     request: Request,
     case_id: int = Form(...),
@@ -45,7 +49,11 @@ def upload_evidence(
     file_path, original_filename, file_type, file_size = save_upload_file(file, case_id)
 
     # Automated text and metadata extraction
-    extracted_text, metadata = extract_file_content(file_path, file_type)
+    try:
+        extracted_text, metadata = extract_file_content(file_path, file_type)
+    except (ValueError, RuntimeError, OSError, KeyError):
+        Path(file_path).unlink(missing_ok=True)
+        raise HTTPException(415, "The uploaded file could not be read.") from None
 
     evidence = Evidence(
         case_id=case.id,
@@ -60,7 +68,11 @@ def upload_evidence(
         metadata_json=metadata
     )
     db.add(evidence)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        Path(file_path).unlink(missing_ok=True)
+        raise
     db.refresh(evidence)
 
     create_audit_log(
@@ -126,8 +138,7 @@ def download_evidence(
 
     require_patient_owner(evidence.case, current_user, "Evidence", evidence.id)
 
-    if not os.path.exists(evidence.file_path):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Physical file missing from storage")
+    path = stored_file(evidence.file_path, Path(settings.UPLOAD_DIR) / f"case_{evidence.case_id}")
 
     create_audit_log(
         db=db,
@@ -140,13 +151,13 @@ def download_evidence(
     )
 
     return FileResponse(
-        path=evidence.file_path,
+        path=path,
         filename=evidence.original_filename,
         media_type="application/octet-stream"
     )
 
 
-@router.post("/{evidence_id}/extract", response_model=EvidenceExtractResponse)
+@router.post("/{evidence_id}/extract", dependencies=[Depends(limit_processing)], response_model=EvidenceExtractResponse)
 def reextract_evidence(
     evidence_id: int,
     db: Session = Depends(get_db),
@@ -159,7 +170,8 @@ def reextract_evidence(
 
     require_patient_owner(evidence.case, current_user, "Evidence", evidence.id)
 
-    extracted_text, metadata = extract_file_content(evidence.file_path, evidence.file_type)
+    path = stored_file(evidence.file_path, Path(settings.UPLOAD_DIR) / f"case_{evidence.case_id}")
+    extracted_text, metadata = extract_file_content(path, evidence.file_type)
     evidence.extracted_text = extracted_text
     evidence.metadata_json = metadata
     db.commit()

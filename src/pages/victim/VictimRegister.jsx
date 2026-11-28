@@ -20,7 +20,7 @@ import {
 function scorePassword(pw) {
   if (!pw) return { score: 0, label: '', color: '' };
   let score = 0;
-  if (pw.length >= 6) score++;
+  if (pw.length >= 12) score++;
   if (pw.length >= 12) score++;
   if (/[A-Z]/.test(pw)) score++;
   if (/[0-9]/.test(pw)) score++;
@@ -105,7 +105,7 @@ function PasswordStrength({ password }) {
 
 // ── Mandatory policy vs optional strength recommendations ──────────────────
 function PasswordRequirements({ password }) {
-  const minimumMet = password.length >= 6;
+  const minimumMet = password.length >= 12;
   const recommendations = [
     { label: 'Uppercase letter', met: /[A-Z]/.test(password) },
     { label: 'Number', met: /[0-9]/.test(password) },
@@ -122,7 +122,7 @@ function PasswordRequirements({ password }) {
           <X className="w-3.5 h-3.5 text-[#4A657C] shrink-0" aria-hidden="true" />
         )}
         <span className={minimumMet ? 'text-[#1E6B52] font-semibold' : 'text-[#172D46] font-medium'}>
-          Required: At least 6 characters
+          Required: At least 12 characters
         </span>
       </div>
 
@@ -221,8 +221,8 @@ export default function VictimRegister() {
 
     if (!form.password)
       errs.password = 'Password is required.';
-    else if (form.password.length < 6)
-      errs.password = 'Password must be at least 6 characters.';
+    else if (form.password.length < 12)
+      errs.password = 'Password must be at least 12 characters.';
 
     if (form.password !== form.confirm)
       errs.confirm = 'Passwords do not match.';
@@ -397,7 +397,7 @@ export default function VictimRegister() {
             id="reg-password"
             value={form.password}
             onChange={set('password')}
-            placeholder="Create a password (min. 6 characters)"
+            placeholder="Create a password (min. 12 characters)"
             autoComplete="new-password"
             error={errors.password}
             describedBy={

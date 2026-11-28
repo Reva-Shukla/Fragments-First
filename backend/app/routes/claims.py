@@ -19,10 +19,12 @@ from app.schemas.claim import (
 from app.services.claim_service import claim_service
 from app.routes.deps import check_case_access, check_statement_access, check_reconstruction_access
 
+from app.core.rate_limit import limit_processing
+
 router = APIRouter(prefix="/claims", tags=["Claims"])
 
 
-@router.post("/extract", response_model=ClaimListResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/extract", dependencies=[Depends(limit_processing)], response_model=ClaimListResponse, status_code=status.HTTP_201_CREATED)
 def extract_claims_endpoint(
     extract_req: ClaimExtractRequest,
     request: Request,

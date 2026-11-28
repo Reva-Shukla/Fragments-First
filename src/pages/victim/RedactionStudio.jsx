@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import VictimLayout from '../../components/victim/VictimLayout';
 import { useToast } from '../../components/victim/Toast';
-import { casesApi, evidenceApi } from '../../api/client';
+import { casesApi, evidenceApi, reportsApi } from '../../api/client';
 import { 
   ShieldCheck, 
   Copy, 
@@ -80,6 +80,7 @@ export default function RedactionStudio() {
   const [recordsError, setRecordsError] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [downloadingReport, setDownloadingReport] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -132,6 +133,30 @@ export default function RedactionStudio() {
     }
   };
 
+  const downloadReport = async (event) => {
+    const caseId = new FormData(event.currentTarget.form).get('caseId');
+    if (!caseId) {
+      toast('Select a health history first.', 'info');
+      return;
+    }
+    setDownloadingReport(true);
+    try {
+      const { data: report } = await reportsApi.generate(Number(caseId));
+      if (!report?.id) throw new Error('The server did not confirm creation of a PDF.');
+      const { data: pdf } = await reportsApi.download(report.id);
+      const url = URL.createObjectURL(pdf);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `patient-history-${caseId}.pdf`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      toast('Could not download your private health history PDF. Try again.', 'error');
+    } finally {
+      setDownloadingReport(false);
+    }
+  };
+
   const toggleRedact = useCallback((wordIndex) => {
     setRedacted((prev) => {
       const next = new Set(prev);
@@ -156,9 +181,13 @@ export default function RedactionStudio() {
     toast('Redacted copy ready for copying.', 'success');
   };
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(exported || buildRedactedText());
-    toast('Redacted text copied to clipboard.', 'success');
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(exported || buildRedactedText());
+      toast('Redacted text copied to clipboard.', 'success');
+    } catch {
+      toast('Clipboard access failed. Select and copy the redacted text manually.', 'error');
+    }
   };
 
   const handleClear = () => {
@@ -218,6 +247,9 @@ export default function RedactionStudio() {
             {uploadError && <p role="alert" className="notice notice-rose text-xs">{uploadError}</p>}
             <button type="submit" className="btn btn-primary btn-sm" disabled={uploading || loadingRecords}>
               {uploading ? 'Uploading…' : 'Upload privately'}
+            </button>
+            <button type="button" onClick={downloadReport} className="btn btn-ghost btn-sm" disabled={downloadingReport}>
+              {downloadingReport ? 'Preparing PDF…' : 'Download private health history PDF'}
             </button>
           </form>
         )}

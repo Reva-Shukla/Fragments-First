@@ -57,6 +57,14 @@ def override_get_db():
 app.dependency_overrides[get_db] = override_get_db
 
 
+@pytest.fixture(autouse=True)
+def isolate_request_limits(monkeypatch):
+    import app.core.rate_limit as limits
+
+    monkeypatch.setattr(limits, "auth_limit", limits.WindowLimit(60))
+    monkeypatch.setattr(limits, "processing_limit", limits.WindowLimit(20))
+
+
 @pytest.fixture(scope="session", autouse=True)
 def setup_database():
     Base.metadata.drop_all(bind=test_engine)

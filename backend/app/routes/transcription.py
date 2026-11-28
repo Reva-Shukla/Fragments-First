@@ -15,6 +15,8 @@ from app.services.transcription_service import (
     transcription_service,
 )
 
+from app.core.rate_limit import limit_processing
+
 router = APIRouter(prefix="/transcription", tags=["Voice Transcription"])
 
 
@@ -27,7 +29,7 @@ def get_transcription_status(current_user: User = Depends(get_current_user)):
     return TranscriptionStatusResponse(**transcription_service.get_status())
 
 
-@router.post("/transcribe", response_model=TranscriptionResponse)
+@router.post("/transcribe", dependencies=[Depends(limit_processing)], response_model=TranscriptionResponse)
 async def transcribe_audio(
     request: Request,
     audio: UploadFile = File(...),

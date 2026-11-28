@@ -34,7 +34,9 @@ client.interceptors.response.use(
         requestUrl.includes('/auth/register') ||
         requestUrl.includes('/auth/demo-session');
 
-      if (!isAuthAttempt) {
+      const activeToken = localStorage.getItem('ff_token');
+      const requestToken = error.config?.headers?.Authorization;
+      if (!isAuthAttempt && activeToken && requestToken === `Bearer ${activeToken}`) {
         localStorage.removeItem('ff_token');
         localStorage.removeItem('ff_user');
         localStorage.removeItem('ff_demo_session');

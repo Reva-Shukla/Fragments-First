@@ -38,7 +38,7 @@ def list_audit_logs(
     current_user: User = Depends(require_roles(["investigator", "admin"]))
 ):
     """
-    Retrieves chronological, tamper-evident audit logs.
+    Retrieves chronological audit logs.
     Professionals can view only their own access-decision events for currently accessible cases.
     """
     if current_user.role != "investigator":

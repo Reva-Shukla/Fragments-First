@@ -21,6 +21,8 @@ from app.routes.deps import check_case_access, check_statement_access, check_rec
 
 from app.services.patient_history_service import intake_prompt, snapshot_intake
 
+from app.core.rate_limit import limit_processing
+
 router = APIRouter(prefix="/reconstruction", tags=["Statement Reconstruction"])
 
 
@@ -31,7 +33,7 @@ def _serialize_reconstruction(reconstruction: Reconstruction, current_user: User
     return response
 
 
-@router.post("/submit", response_model=ReconstructionResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/submit", dependencies=[Depends(limit_processing)], response_model=ReconstructionResponse, status_code=status.HTTP_201_CREATED)
 def submit_for_reconstruction(
     recon_req: ReconstructionRequest,
     request: Request,
@@ -233,7 +235,7 @@ def approve_reconstruction(
     return reconstruction
 
 
-@router.post("/{reconstruction_id}/correct", response_model=ReconstructionResponse)
+@router.post("/{reconstruction_id}/correct", dependencies=[Depends(limit_processing)], response_model=ReconstructionResponse)
 def request_reconstruction_correction(
     reconstruction_id: int,
     correction: ReconstructionCorrectionRequest,

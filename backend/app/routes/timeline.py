@@ -18,10 +18,12 @@ from app.schemas.timeline import (
 from app.services.timeline_service import timeline_service
 from app.routes.deps import check_case_access, require_patient_owner
 
+from app.core.rate_limit import limit_processing
+
 router = APIRouter(prefix="/timeline", tags=["Timeline"])
 
 
-@router.post("/generate/{case_id}", response_model=TimelineResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/generate/{case_id}", dependencies=[Depends(limit_processing)], response_model=TimelineResponse, status_code=status.HTTP_201_CREATED)
 def generate_timeline_endpoint(
     case_id: int,
     request: Request,

@@ -8,9 +8,12 @@ from app.core.security import (
     hash_password,
     verify_password,
     create_access_token,
-    get_current_user
+    get_current_user,
+    demo_identity_disabled,
+    is_demo_identity,
 )
 from app.core.audit import create_audit_log
+from app.core.rate_limit import limit_auth
 from app.database.session import get_db
 from app.models.user import User
 from app.schemas.user import (
@@ -20,6 +23,9 @@ from app.schemas.user import (
 from app.database.demo_seed import seed_demo_data
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+# Use the same password-verification work for unknown accounts.
+_DUMMY_PASSWORD_HASH = hash_password("unused-login-timing-fallback")
 
 
 def _serialize_user(user: User) -> UserResponse:
@@ -46,7 +52,7 @@ def _validate_username_format(username: str) -> str:
     return username
 
 
-@router.get("/check-username", response_model=UsernameAvailability, summary="Check username availability")
+@router.get("/check-username", dependencies=[Depends(limit_auth)], response_model=UsernameAvailability, summary="Check username availability")
 def check_username(
     username: str = Query(..., min_length=2, max_length=50),
     db: Session = Depends(get_db),
@@ -79,7 +85,7 @@ def check_username(
     )
 
 
-@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/register", dependencies=[Depends(limit_auth)], response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 def register(user_in: UserCreate, request: Request, db: Session = Depends(get_db)):
     """
     Registers a new user account.
@@ -90,6 +96,12 @@ def register(user_in: UserCreate, request: Request, db: Session = Depends(get_db
     Investigator and administrator accounts must be provisioned through separate,
     trusted local administrative procedures or official dispatch integration.
     """
+    if settings.is_production and len(user_in.password) < 12:
+        raise HTTPException(422, "Use at least 12 characters for the password.")
+
+    if is_demo_identity(user_in.email):
+        raise HTTPException(400, "This email address cannot be used for registration.")
+
     # Check email uniqueness
     existing_email = db.query(User).filter(User.email == user_in.email).first()
     if existing_email:
@@ -176,7 +188,7 @@ def get_demo_status():
     )
 
 
-@router.post("/demo-session", response_model=TokenResponse, summary="Start authenticated demo session")
+@router.post("/demo-session", dependencies=[Depends(limit_auth)], response_model=TokenResponse, summary="Start authenticated demo session")
 def create_demo_session(
     payload: DemoSessionRequest,
     request: Request,
@@ -252,7 +264,7 @@ def create_demo_session(
     )
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", dependencies=[Depends(limit_auth)], response_model=TokenResponse)
 def login(
     login_data: UserLogin,
     request: Request,
@@ -260,17 +272,11 @@ def login(
 ):
     """JSON-based login endpoint returning JWT access token."""
     user = db.query(User).filter(User.email == login_data.email).first()
-    if not user or not verify_password(login_data.password, user.hashed_password):
+    if not verify_password(login_data.password, user.hashed_password if user else _DUMMY_PASSWORD_HASH) or not user or not user.is_active or demo_identity_disabled(user.email):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"}
-        )
-
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Account is currently inactive."
         )
 
     create_audit_log(
@@ -293,7 +299,7 @@ def login(
     )
 
 
-@router.post("/token", response_model=TokenResponse, summary="OAuth2 Token Login")
+@router.post("/token", dependencies=[Depends(limit_auth)], response_model=TokenResponse, summary="OAuth2 Token Login")
 def login_form(
     request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
@@ -308,17 +314,11 @@ def login_form(
     if not user:
         user = db.query(User).filter(User.email == username.lower()).first()
 
-    if not user or not verify_password(form_data.password, user.hashed_password):
+    if not verify_password(form_data.password, user.hashed_password if user else _DUMMY_PASSWORD_HASH) or not user or not user.is_active or demo_identity_disabled(user.email):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"}
-        )
-
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Account is currently inactive."
         )
 
     create_audit_log(

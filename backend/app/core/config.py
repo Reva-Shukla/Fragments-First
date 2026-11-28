@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     # Security
     SECRET_KEY: str = ""
     ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24 hours
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     
     # Database
     DATABASE_URL: str = "sqlite:///./fragment_first.db"
@@ -102,8 +102,9 @@ class Settings(BaseSettings):
                 "development",
                 "fragment_first_super_secret_jwt_key_2025_prod_dev_hash",
             }
-            if len(self.SECRET_KEY) < 32 or self.SECRET_KEY.lower() in insecure_keys:
-                raise ValueError("Production requires a SECRET_KEY with at least 32 characters.")
+            secret = self.SECRET_KEY.strip()
+            if len(secret) < 32 or secret.lower() in insecure_keys or len(set(secret)) < 12:
+                raise ValueError("Production requires a unique random SECRET_KEY with at least 32 characters.")
             if self.LOCAL_DEMO_MODE or self.DEMO_MODE:
                 raise ValueError("Demo authentication and demo AI mode must be disabled in production.")
 
@@ -139,6 +140,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_ENV_FILE),
         env_file_encoding="utf-8",
+        hide_input_in_errors=True,
         extra="ignore"
     )
 

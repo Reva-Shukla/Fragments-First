@@ -15,10 +15,12 @@ from app.schemas.contradiction import (
 from app.services.contradiction_service import contradiction_service
 from app.routes.deps import require_patient_owner
 
+from app.core.rate_limit import limit_processing
+
 router = APIRouter(prefix="/contradictions", tags=["Contradiction Detection"])
 
 
-@router.post("/detect/{case_id}", response_model=ContradictionDetectionResponse)
+@router.post("/detect/{case_id}", dependencies=[Depends(limit_processing)], response_model=ContradictionDetectionResponse)
 def detect_contradictions(
     case_id: int,
     request: Request,

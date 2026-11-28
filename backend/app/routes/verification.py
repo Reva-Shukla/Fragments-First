@@ -18,10 +18,12 @@ from app.schemas.verification import (
 from app.services.verification_service import verification_service
 from app.routes.deps import require_patient_owner
 
+from app.core.rate_limit import limit_processing
+
 router = APIRouter(prefix="/verification", tags=["Claim Verification"])
 
 
-@router.post("/run", response_model=CaseVerificationSummary, status_code=status.HTTP_201_CREATED)
+@router.post("/run", dependencies=[Depends(limit_processing)], response_model=CaseVerificationSummary, status_code=status.HTTP_201_CREATED)
 def run_verification(
     ver_req: VerificationRunRequest,
     request: Request,

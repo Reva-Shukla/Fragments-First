@@ -1,4 +1,3 @@
-import os
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from fastapi.responses import FileResponse
@@ -19,23 +18,24 @@ from app.models.report import Report
 from app.models.user import User
 from app.schemas.report import ReportGenerateRequest, ReportResponse
 from app.services.report_service import report_service
-from app.services.contradiction_service import contradiction_service
 from app.routes.deps import require_patient_owner
+
+from app.core.config import settings
+from app.core.rate_limit import limit_processing
+from app.utils.file_storage import stored_file
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
 
 
-@router.post("/generate", response_model=ReportResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/generate", dependencies=[Depends(limit_processing)], response_model=ReportResponse, status_code=status.HTTP_201_CREATED)
 def generate_report(
     rep_req: ReportGenerateRequest,
     request: Request,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_roles(["investigator", "admin"]))
+    current_user: User = Depends(require_roles(["victim"]))
 ):
     """
-    Generates a downloadable forensic investigation PDF report.
-    Integrates statements, approved reconstructions, extracted claims, evidence, verification assessments,
-    contradiction analysis, timeline events, and alternative hypotheses.
+    Generates an owner-only PDF from stored records without calling an AI provider.
     """
     case = db.query(Case).filter(Case.id == rep_req.case_id).first()
     if not case:
@@ -44,18 +44,21 @@ def generate_report(
     require_patient_owner(case, current_user, "Report")
 
     # Gather case entities
-    statements = db.query(Statement).filter(Statement.case_id == case.id).all()
-    reconstructions = db.query(Reconstruction).filter(Reconstruction.case_id == case.id).all()
+    statements = db.query(Statement).filter(
+        Statement.case_id == case.id,
+        Statement.victim_id == current_user.id,
+        Statement.is_draft.is_(False),
+    ).all()
+    reconstructions = db.query(Reconstruction).filter(
+        Reconstruction.case_id == case.id,
+        Reconstruction.statement_id.in_([statement.id for statement in statements]),
+        Reconstruction.is_approved.is_(True),
+    ).all()
     claims = db.query(Claim).filter(Claim.case_id == case.id).all()
     evidence_items = db.query(Evidence).filter(Evidence.case_id == case.id).all()
     verifications = db.query(Verification).filter(Verification.case_id == case.id).all()
     events = db.query(Event).filter(Event.case_id == case.id).order_by(Event.id.asc()).all()
     investigations = db.query(Investigation).filter(Investigation.case_id == case.id).all()
-
-    # Dynamic contradiction analysis for report
-    claims_dicts = [{"id": c.id, "claim_text": c.claim_text, "times": c.times, "dates": c.dates, "locations": c.locations, "uncertainty_notes": c.uncertainty_notes} for c in claims]
-    ev_dicts = [{"id": e.id, "title": e.title, "filename": e.filename, "extracted_text": e.extracted_text} for e in evidence_items]
-    contradictions = contradiction_service.detect_contradictions(claims=claims_dicts, evidence_items=ev_dicts)
 
     case_dict = {
         "id": case.id,
@@ -66,7 +69,7 @@ def generate_report(
         "investigator_id": case.investigator_id
     }
 
-    report_title = rep_req.title or f"Investigation Report - {case.title}"
+    report_title = rep_req.title or f"Patient History - {case.title}"
 
     pdf_path = report_service.generate_pdf_report(
         case_data=case_dict,
@@ -99,7 +102,7 @@ def generate_report(
             "evidence_ids": v.evidence_ids,
             "limitations": v.limitations
         } for v in verifications],
-        contradictions=contradictions,
+        contradictions=[],
         timeline_events=[{
             "date_time_str": ev.date_time_str,
             "time_precision": ev.time_precision,
@@ -135,8 +138,7 @@ def generate_report(
         ip_address=request.client.host if request.client else None
     )
 
-    base_url = str(request.base_url).rstrip("/")
-    download_url = f"{base_url}/api/reports/{report_record.id}/download"
+    download_url = f"{settings.API_V1_STR}/reports/{report_record.id}/download"
 
     return ReportResponse(
         id=report_record.id,
@@ -144,7 +146,6 @@ def generate_report(
         generated_by=report_record.generated_by,
         report_type=report_record.report_type,
         title=report_record.title,
-        file_path=report_record.file_path,
         download_url=download_url,
         created_at=report_record.created_at
     )
@@ -165,8 +166,6 @@ def get_case_reports(
     require_patient_owner(case, current_user, "Report")
 
     reports = db.query(Report).filter(Report.case_id == case_id).order_by(Report.created_at.desc()).all()
-    base_url = str(request.base_url).rstrip("/")
-    
     results = []
     for r in reports:
         resp = ReportResponse(
@@ -175,8 +174,7 @@ def get_case_reports(
             generated_by=r.generated_by,
             report_type=r.report_type,
             title=r.title,
-            file_path=r.file_path,
-            download_url=f"{base_url}/api/reports/{r.id}/download",
+            download_url=f"{settings.API_V1_STR}/reports/{r.id}/download",
             created_at=r.created_at
         )
         results.append(resp)
@@ -197,8 +195,7 @@ def download_report(
 
     require_patient_owner(report.case, current_user, "Report", report.id)
 
-    if not os.path.exists(report.file_path):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Physical PDF report file not found on disk")
+    path = stored_file(report.file_path, settings.REPORTS_DIR)
 
     create_audit_log(
         db=db,
@@ -211,7 +208,7 @@ def download_report(
     )
 
     return FileResponse(
-        path=report.file_path,
-        filename=os.path.basename(report.file_path),
+        path=path,
+        filename=path.name,
         media_type="application/pdf"
     )

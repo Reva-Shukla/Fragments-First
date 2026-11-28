@@ -124,17 +124,11 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const logout = useCallback(async () => {
-    try {
-      await authApi.logout();
-    } catch {
-      // Ignore network/server errors during logout
-    } finally {
-      localStorage.removeItem('ff_token');
-      localStorage.removeItem('ff_user');
-      localStorage.removeItem('ff_demo_session');
-      setDemoSessionFlag(false);
-      setUser(null);
-    }
+    localStorage.removeItem('ff_token');
+    localStorage.removeItem('ff_user');
+    localStorage.removeItem('ff_demo_session');
+    setDemoSessionFlag(false);
+    setUser(null);
   }, []);
 
   // Display name: never falls back to email in victim-facing contexts

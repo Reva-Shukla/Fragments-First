@@ -19,10 +19,12 @@ from app.schemas.investigation import (
 from app.services.investigation_service import investigation_service
 from app.routes.deps import require_patient_owner
 
+from app.core.rate_limit import limit_processing
+
 router = APIRouter(prefix="/investigations", tags=["Investigation Analysis"])
 
 
-@router.post("/hypotheses", response_model=List[InvestigationResponse], status_code=status.HTTP_201_CREATED)
+@router.post("/hypotheses", dependencies=[Depends(limit_processing)], response_model=List[InvestigationResponse], status_code=status.HTTP_201_CREATED)
 def generate_alternative_hypotheses(
     hypo_req: HypothesisGenerateRequest,
     request: Request,
@@ -84,7 +86,7 @@ def generate_alternative_hypotheses(
     return created_records
 
 
-@router.post("/counterfactual", response_model=InvestigationResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/counterfactual", dependencies=[Depends(limit_processing)], response_model=InvestigationResponse, status_code=status.HTTP_201_CREATED)
 def run_counterfactual_analysis(
     counter_req: CounterfactualRequest,
     request: Request,

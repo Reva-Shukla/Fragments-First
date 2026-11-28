@@ -15,7 +15,6 @@ class ReportResponse(BaseModel):
     generated_by: int
     report_type: str
     title: str
-    file_path: str
     download_url: str
     created_at: datetime
 
