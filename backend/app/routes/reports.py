@@ -1,6 +1,9 @@
 from typing import List
+from tempfile import TemporaryFile
+from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from fastapi.responses import FileResponse
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.security import get_current_user, require_roles
@@ -22,9 +25,23 @@ from app.routes.deps import require_patient_owner
 
 from app.core.config import settings
 from app.core.rate_limit import limit_processing
-from app.utils.file_storage import stored_file
+from app.utils.file_storage import sanitize_filename, stored_file
+from app.services.binary_storage import (
+    DATABASE_PREFIX, FILE_LIMIT, add_binary_file, binary_download, check_file_size, read_binary_file,
+)
 
 router = APIRouter(prefix="/reports", tags=["Reports"])
+
+
+def report_rows(query, *text_fields):
+    if settings.STORAGE_BACKEND == "database":
+        # Check aggregate sizes before materializing source records and rendering a PDF.
+        stats = query.order_by(None).with_entities(func.count(), *(
+            func.coalesce(func.sum(func.length(field)), 0) for field in text_fields
+        )).one()
+        if stats[0] > 100 or any(length > 256_000 for length in stats[1:]):
+            raise HTTPException(413, "This health history is too large to export in database storage mode.")
+    return query.all()
 
 
 @router.post("/generate", dependencies=[Depends(limit_processing)], response_model=ReportResponse, status_code=status.HTTP_201_CREATED)
@@ -44,21 +61,21 @@ def generate_report(
     require_patient_owner(case, current_user, "Report")
 
     # Gather case entities
-    statements = db.query(Statement).filter(
+    statements = report_rows(db.query(Statement).filter(
         Statement.case_id == case.id,
         Statement.victim_id == current_user.id,
         Statement.is_draft.is_(False),
-    ).all()
-    reconstructions = db.query(Reconstruction).filter(
+    ), Statement.original_text)
+    reconstructions = report_rows(db.query(Reconstruction).filter(
         Reconstruction.case_id == case.id,
         Reconstruction.statement_id.in_([statement.id for statement in statements]),
         Reconstruction.is_approved.is_(True),
-    ).all()
-    claims = db.query(Claim).filter(Claim.case_id == case.id).all()
-    evidence_items = db.query(Evidence).filter(Evidence.case_id == case.id).all()
-    verifications = db.query(Verification).filter(Verification.case_id == case.id).all()
-    events = db.query(Event).filter(Event.case_id == case.id).order_by(Event.id.asc()).all()
-    investigations = db.query(Investigation).filter(Investigation.case_id == case.id).all()
+    ), Reconstruction.reconstructed_statement)
+    claims = report_rows(db.query(Claim).filter(Claim.case_id == case.id), Claim.claim_text)
+    evidence_items = report_rows(db.query(Evidence).filter(Evidence.case_id == case.id), Evidence.extracted_text)
+    verifications = report_rows(db.query(Verification).filter(Verification.case_id == case.id), Verification.explanation)
+    events = report_rows(db.query(Event).filter(Event.case_id == case.id).order_by(Event.id.asc()), Event.description)
+    investigations = report_rows(db.query(Investigation).filter(Investigation.case_id == case.id), Investigation.hypothesis_text)
 
     case_dict = {
         "id": case.id,
@@ -71,7 +88,7 @@ def generate_report(
 
     report_title = rep_req.title or f"Patient History - {case.title}"
 
-    pdf_path = report_service.generate_pdf_report(
+    report_arguments = dict(
         case_data=case_dict,
         original_statements=[{"id": s.id, "version": s.version, "original_text": s.original_text} for s in statements],
         approved_reconstructions=[{
@@ -117,6 +134,17 @@ def generate_report(
         } for inv in investigations]
     )
 
+    content = None
+    if settings.STORAGE_BACKEND == "database":
+        with TemporaryFile() as scratch:
+            filename = report_service.generate_pdf_report(**report_arguments, output=scratch)
+            scratch.seek(0)
+            content = scratch.read(FILE_LIMIT + 1)
+        check_file_size(len(content))
+        pdf_path = DATABASE_PREFIX + filename
+    else:
+        pdf_path = report_service.generate_pdf_report(**report_arguments)
+
     report_record = Report(
         case_id=case.id,
         generated_by=current_user.id,
@@ -125,7 +153,16 @@ def generate_report(
         file_path=pdf_path
     )
     db.add(report_record)
-    db.commit()
+    try:
+        if content is not None:
+            db.flush()
+            add_binary_file(db, owner_id=current_user.id, content=content, report_id=report_record.id)
+        db.commit()
+    except Exception:
+        db.rollback()
+        if content is None:
+            Path(pdf_path).unlink(missing_ok=True)
+        raise
     db.refresh(report_record)
 
     create_audit_log(
@@ -195,7 +232,13 @@ def download_report(
 
     require_patient_owner(report.case, current_user, "Report", report.id)
 
-    path = stored_file(report.file_path, settings.REPORTS_DIR)
+    if report.file_path.startswith(DATABASE_PREFIX):
+        content = read_binary_file(db, owner_id=current_user.id, report_id=report.id)
+        filename = sanitize_filename(report.file_path.removeprefix(DATABASE_PREFIX))
+        response = binary_download(content, filename, "application/pdf")
+    else:
+        path = stored_file(report.file_path, settings.REPORTS_DIR)
+        response = FileResponse(path, filename=path.name, media_type="application/pdf")
 
     create_audit_log(
         db=db,
@@ -207,8 +250,4 @@ def download_report(
         ip_address=request.client.host if request.client else None
     )
 
-    return FileResponse(
-        path=path,
-        filename=path.name,
-        media_type="application/pdf"
-    )
+    return response

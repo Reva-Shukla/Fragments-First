@@ -1,5 +1,6 @@
 from app.models.user import User
 from app.models.public_demo import PublicDemoSession
+from app.models.binary_file import BinaryFile
 from app.models.case import Case
 from app.models.statement import Statement
 from app.models.patient_history import PatientHistory
@@ -16,6 +17,7 @@ from app.models.consent_receipt import ConsentReceipt
 __all__ = [
     "User",
     "PublicDemoSession",
+    "BinaryFile",
     "Case",
     "Statement",
     "PatientHistory",

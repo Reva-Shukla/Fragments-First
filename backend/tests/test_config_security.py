@@ -50,6 +50,11 @@ def test_production_rejects_unsafe_cors_origins(origins):
         _production_settings(FRONTEND_ORIGINS=origins)
 
 
+def test_production_accepts_database_storage_without_a_mount():
+    settings = _production_settings(STORAGE_BACKEND="database", STORAGE_ROOT=None)
+    assert settings.is_production and settings.STORAGE_BACKEND == "database"
+
+
 def test_production_accepts_secure_configuration():
     settings = _production_settings()
     assert settings.is_production is True

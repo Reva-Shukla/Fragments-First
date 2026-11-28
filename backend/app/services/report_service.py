@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 from xml.sax.saxutils import escape
-from typing import Dict, Any, List, Optional
+from typing import BinaryIO, Dict, Any, List, Optional
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
@@ -30,13 +30,15 @@ class ReportService:
         contradictions: List[Dict[str, Any]],
         timeline_events: List[Dict[str, Any]],
         investigations: List[Dict[str, Any]],
-        output_filename: Optional[str] = None
+        output_filename: Optional[str] = None,
+        output: BinaryIO | None = None
     ) -> str:
         """
         Generates a comprehensive forensic investigation PDF report.
         Strictly segregates original statements, AI reconstructions, factual evidence, and hypotheses.
         """
-        os.makedirs(settings.REPORTS_DIR, exist_ok=True)
+        if output is None:
+            os.makedirs(settings.REPORTS_DIR, exist_ok=True)
         timestamp_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
         case_id = case_data.get("id", "0")
         
@@ -46,7 +48,7 @@ class ReportService:
         file_path = os.path.join(settings.REPORTS_DIR, Path(output_filename).name)
 
         doc = SimpleDocTemplate(
-            file_path,
+            file_path if output is None else output,
             pagesize=letter,
             rightMargin=40,
             leftMargin=40,
@@ -355,7 +357,7 @@ class ReportService:
         ))
 
         doc.build(story)
-        return file_path
+        return file_path if output is None else Path(output_filename).name
 
 
 report_service = ReportService()

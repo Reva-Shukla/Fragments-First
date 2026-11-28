@@ -2,27 +2,20 @@ services:
   - type: web
     name: fragments-first-api
     runtime: python
-    plan: starter
+    plan: free
     rootDir: backend
     branch: main
     autoDeployTrigger: "off"
     numInstances: 1
     buildCommand: pip install -r requirements.txt -c requirements.lock
-    preDeployCommand: alembic upgrade head
     startCommand: uvicorn main:app --host 0.0.0.0 --port "$PORT" --workers 1
     healthCheckPath: /ready
-    disk:
-      name: private-records
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: PYTHON_VERSION
         value: "3.13.11"
       - key: APP_ENV
         value: production
       - key: DATABASE_URL
-        sync: false
-      - key: DATABASE_MIGRATION_URL
         sync: false
       - key: SECRET_KEY
         sync: false
@@ -45,6 +38,4 @@ services:
       - key: TRANSCRIPTION_MODEL
         value: gemini-3.5-flash-lite
       - key: STORAGE_BACKEND
-        value: persistent_disk
-      - key: STORAGE_ROOT
-        value: /var/data
+        value: database

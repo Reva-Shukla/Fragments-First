@@ -1,14 +1,14 @@
 # Cloud deployment
 
-Start with an empty Neon database and a new private Render disk. Leave existing local SQLite data, patient records, and uploads on the local machine.
+For a first deployment, use an empty Neon database and Render Free with database-backed file storage. Leave existing local SQLite data, patient records, and uploads on the local machine.
 
 ## 1. Neon
 
 1. In the [Neon Console](https://console.neon.tech/), create a project in a region near Render and create an empty database named `fragments_first`.
-2. Select **Connect** and choose the intended branch, database, and role. Copy the URL with **Connection pooling** on for `DATABASE_URL`. Turn pooling off and copy the direct URL for `DATABASE_MIGRATION_URL`. Both URLs must target the same branch and database. Keep the supplied TLS and channel-binding parameters. Standard `postgresql://` URLs select psycopg automatically. The Neon pooled runtime bypasses SQLAlchemy pooling. Direct runtime connections use a bounded pool. [Neon connection pooling](https://neon.com/docs/connect/connection-pooling)
+2. Select **Connect** and choose the intended branch, database, and role. Copy the URL with **Connection pooling** on for `DATABASE_URL`. Turn pooling off and copy the direct URL for `DATABASE_MIGRATION_URL` in your local migration environment. Only the pooled URL is needed at Render runtime. Both URLs must target the same branch and database. Keep the supplied TLS and channel-binding parameters. Standard `postgresql://` URLs select psycopg automatically. The Neon pooled runtime bypasses SQLAlchemy pooling. Direct runtime connections use a bounded pool. [Neon connection pooling](https://neon.com/docs/connect/connection-pooling)
 3. Use a migration role with schema ownership. For a separate least-privilege runtime role, grant schema usage, application table read/write, sequence usage, and read-only access to `alembic_version` after migration. Grant access to new objects with future migrations. An isolated synthetic deployment can start with the owner role before separating roles.
 
-From `backend/`, `alembic upgrade head` initializes or upgrades the schema and `alembic current` confirms the revision. Render runs the upgrade before startup. The baseline requires an empty database, refuses to adopt existing tables and cannot be downgraded. Back up and rehearse future upgrades on an isolated database first. PostgreSQL transactions use UTC. SQLite remains supported locally with its legacy startup compatibility path.
+From `backend/`, load both Neon URLs through your local environment or ignored `.env`. Set `LOCAL_DEMO_MODE=false` and `DEMO_MODE=false` before connecting to PostgreSQL. Run `alembic upgrade head` before every deploy that changes the schema. Confirm revision `0003` with `alembic current`. Render Free has no pre-deploy hook and startup refuses an outdated schema. The baseline requires an empty database, refuses to adopt existing tables and cannot be downgraded. Back up and rehearse future upgrades on an isolated database first. PostgreSQL transactions use UTC. SQLite remains supported locally with its legacy startup compatibility path.
 
 ## 2. Render
 
@@ -16,20 +16,17 @@ After approval, select **New → Blueprint**, connect the repository, select `ma
 
 | Setting | Value |
 | --- | --- |
-| Service / runtime / root | Paid web service / Python 3.13 / `backend` |
+| Service / runtime / root | Free web service / Python 3.13 / `backend` |
 | Branch / auto-deploy | `main` / off |
 | Build | `pip install -r requirements.txt -c requirements.lock` |
-| Pre-deploy | `alembic upgrade head` |
 | Start | `uvicorn main:app --host 0.0.0.0 --port "$PORT" --workers 1` |
 | Health check | `/ready` |
-| Disk | `private-records` at `/var/data`, initially 1 GB |
 | Instances | One |
 
 | Environment variable | Value |
 | --- | --- |
 | `APP_ENV` | `production` |
 | `DATABASE_URL` | Pooled Neon TLS URL |
-| `DATABASE_MIGRATION_URL` | Direct Neon TLS URL |
 | `SECRET_KEY` | Unique cryptographically random secret, at least 32 characters |
 | `FRONTEND_ORIGINS` | Exact Vercel production HTTPS origin, no path |
 | `GEMINI_API_KEY` | Backend-only Gemini key |
@@ -38,10 +35,13 @@ After approval, select **New → Blueprint**, connect the repository, select `ma
 | `TRANSCRIPTION_PROVIDER` | `gemini` |
 | `TRANSCRIPTION_MODEL` | `gemini-3.5-flash-lite` |
 | `DEMO_MODE`, `LOCAL_DEMO_MODE`, `PUBLIC_DEMO_MODE` | `false` |
-| `STORAGE_BACKEND` | `persistent_disk` |
-| `STORAGE_ROOT` | `/var/data` |
+| `STORAGE_BACKEND` | `database` |
 
-Render provides `PORT`. `/health` is liveness and `/ready` checks database connectivity. Startup requires the current migration revision and a writable private disk mount. Uploads and PDFs stay under the disk in `uploads/` and `reports/`. Every download requires backend ownership authorization. Arrange database and disk backups independently. Render disks require a paid instance, support one instance, and interrupt service briefly during redeploys. Keep storage outside any static web root and apply an ingress body limit appropriate for upload sizes. [Render persistent disks](https://render.com/docs/disks) · [Render pre-deploy commands](https://render.com/docs/deploys)
+Render provides `PORT`. `/health` is liveness and `/ready` checks database connectivity. Startup requires the current Alembic revision. Supporting documents and saved PDFs are stored in private PostgreSQL BYTEA rows. Every download checks ownership. Temporary local files used for parsing or PDF rendering are discarded. Existing filesystem records are never imported automatically.
+
+Database storage allows **2 MiB per file**, **8 MiB and 32 files per account**, and **64 MiB and 512 files across the database**, shared by uploads and PDFs. Quota failures leave no metadata or binary row. These are application caps on file payloads. Monitor total Neon storage, including indexes, extracted text, database overhead and history. Public demos still disable uploads and PDF generation. Local development can keep `STORAGE_BACKEND=filesystem` and existing `UPLOAD_DIR` and `REPORTS_DIR`.
+
+Render Free is intended for synthetic demonstrations. It can sleep when idle and has an ephemeral filesystem. Back up the database and apply an ingress request-size limit. [Render Free limitations](https://render.com/docs/free) · [Render deploy commands](https://render.com/docs/deploys)
 
 ## 3. Vercel
 
@@ -49,7 +49,7 @@ Render provides `PORT`. `/health` is liveness and `/ready` checks database conne
 2. Use the expected Vercel HTTPS production origin in Render CORS. Once Render is ready, set the Vercel **Production** variable `VITE_API_URL` to the Render HTTPS origin plus `/api`. This is the only frontend deployment variable. Redeploy whenever it changes. Set no backend secrets in Vercel.
 3. Confirm the actual frontend origin matches CORS. Refresh `/patient/login` directly and verify synthetic authentication, uploads and downloads, consent and revocation. Provision professional accounts through a trusted administrator using the backend bcrypt helper. Public signup creates patients only. [Vercel SPA rewrites](https://vercel.com/kb/guide/why-is-my-deployed-project-giving-404)
 
-Neon, Render, Vercel, and Gemini accounts are required. Render compute and disk are paid. Check the other service quotas and billing before provisioning.
+Neon, Render, Vercel, and Gemini accounts are required. This setup uses Render Free without a disk. Check Neon, Vercel, and Gemini quotas and billing before provisioning.
 
 ## Optional public hackathon demo
 

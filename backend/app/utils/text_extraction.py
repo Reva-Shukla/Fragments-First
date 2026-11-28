@@ -1,24 +1,33 @@
 import os
-from pathlib import Path
 from typing import Tuple, Dict, Any
 
 
-def extract_text_from_pdf(file_path: str) -> Tuple[str, Dict[str, Any]]:
+def extract_text_from_pdf(file_path: str, *, max_chars: int | None = None) -> Tuple[str, Dict[str, Any]]:
     """Extracts text content and metadata from a PDF file using PyMuPDF."""
     import pymupdf as fitz  # PyMuPDF
     text_content = []
     metadata = {}
     
-    doc = fitz.open(file_path)
-    metadata["page_count"] = len(doc)
-    metadata["author"] = doc.metadata.get("author", "")
-    metadata["title"] = doc.metadata.get("title", "")
-    metadata["creationDate"] = doc.metadata.get("creationDate", "")
-    
-    for page_num in range(len(doc)):
-        page = doc.load_page(page_num)
-        text_content.append(page.get_text())
-    doc.close()
+    with fitz.open(file_path) as doc:
+        metadata["page_count"] = len(doc)
+        details = doc.metadata or {}
+        for key in ("author", "title", "creationDate"):
+            value = details.get(key) or ""
+            metadata[key] = value if max_chars is None else value[:256]
+
+        remaining = max_chars
+        pages = len(doc) if max_chars is None else min(len(doc), 40)
+        for page_num in range(pages):
+            text = doc.load_page(page_num).get_text()
+            if remaining is not None:
+                if len(text) + 1 >= remaining:
+                    text_content.append(text[:remaining])
+                    metadata["extraction_limited"] = True
+                    break
+                remaining -= len(text) + 1
+            text_content.append(text)
+        if pages < len(doc):
+            metadata["extraction_limited"] = True
     
     full_text = "\n".join(text_content).strip()
     return full_text, metadata
@@ -59,7 +68,7 @@ def extract_text_from_txt(file_path: str) -> Tuple[str, Dict[str, Any]]:
     return content.strip(), metadata
 
 
-def extract_file_content(file_path: str, file_type: str) -> Tuple[str, Dict[str, Any]]:
+def extract_file_content(file_path: str, file_type: str, *, max_pdf_chars: int | None = None) -> Tuple[str, Dict[str, Any]]:
     """
     Dispatcher to extract text and metadata based on file type.
     Handles PDF, DOCX, TXT.
@@ -68,7 +77,7 @@ def extract_file_content(file_path: str, file_type: str) -> Tuple[str, Dict[str,
     file_type = file_type.lower()
     
     if file_type == "pdf":
-        return extract_text_from_pdf(file_path)
+        return extract_text_from_pdf(file_path, max_chars=max_pdf_chars)
     elif file_type in ("docx", "doc"):
         return extract_text_from_docx(file_path)
     elif file_type in ("txt", "text", "csv", "log"):

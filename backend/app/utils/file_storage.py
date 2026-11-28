@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 from fastapi import HTTPException, UploadFile, status
 from app.core.config import settings
+from app.services.binary_storage import FILE_LIMIT, check_file_size
 
 ALLOWED_EXTENSIONS = {
     "pdf": "pdf",
@@ -56,6 +57,8 @@ def sanitize_filename(filename: str) -> str:
 
 def validate_file_size(file_size_bytes: int) -> None:
     """Validates that uploaded file does not exceed maximum configured size."""
+    if settings.STORAGE_BACKEND == "database":
+        check_file_size(file_size_bytes)
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
     if file_size_bytes > max_bytes:
         raise HTTPException(
@@ -84,7 +87,7 @@ def validate_file_content(content: bytes, extension: str) -> None:
                 valid = (
                     {"[Content_Types].xml", "word/document.xml"} <= names
                     and len(entries) <= 2000
-                    and sum(item.file_size for item in entries) <= settings.MAX_UPLOAD_SIZE_MB * 4 * 1024 * 1024
+                    and sum(item.file_size for item in entries) <= upload_limit() * 4
                 )
         except BadZipFile:
             valid = False
@@ -105,27 +108,28 @@ def validate_file_content(content: bytes, extension: str) -> None:
         raise HTTPException(415, "The file contents do not match a supported format.")
 
 
-def save_upload_file(file: UploadFile, case_id: int) -> tuple[str, str, str, int]:
-    """
-    Saves an uploaded file to secure storage directory under case subdirectory.
-    Returns: (saved_relative_path, original_filename, detected_file_type, file_size)
-    """
+def upload_limit() -> int:
+    configured = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    return min(configured, FILE_LIMIT) if settings.STORAGE_BACKEND == "database" else configured
+
+
+def read_upload_file(file: UploadFile) -> tuple[str, str, bytes]:
     original_filename = sanitize_filename(file.filename or "uploaded_file")
-    safe_name = original_filename
-    
-    ext = safe_name.split(".")[-1].lower() if "." in safe_name else ""
+    ext = original_filename.rsplit(".", 1)[-1].lower() if "." in original_filename else ""
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"File type '{ext}' is not supported. Allowed extensions: {list(ALLOWED_EXTENSIONS.keys())}"
         )
     
-    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
-    content = file.file.read(max_bytes + 1)
-    file_size = len(content)
-    validate_file_size(file_size)
+    content = file.file.read(upload_limit() + 1)
+    validate_file_size(len(content))
     validate_file_content(content, ext)
+    return original_filename, ext, content
 
+
+def save_upload_file(file: UploadFile, case_id: int) -> tuple[str, str, str, int]:
+    original_filename, ext, content = read_upload_file(file)
     root = Path(settings.UPLOAD_DIR).resolve()
     case_folder = (root / f"case_{case_id}").resolve()
     if case_folder != root / f"case_{case_id}":
@@ -133,10 +137,10 @@ def save_upload_file(file: UploadFile, case_id: int) -> tuple[str, str, str, int
     case_folder.mkdir(parents=True, exist_ok=True)
     
     unique_prefix = uuid.uuid4().hex
-    stored_filename = f"{unique_prefix}_{safe_name}"
+    stored_filename = f"{unique_prefix}_{original_filename}"
     target_path = os.path.join(case_folder, stored_filename)
     
     with open(target_path, "xb") as f:
         f.write(content)
         
-    return target_path, original_filename, ext, file_size
+    return target_path, original_filename, ext, len(content)

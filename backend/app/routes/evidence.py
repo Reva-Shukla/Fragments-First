@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request
 from fastapi.responses import FileResponse
@@ -17,13 +18,23 @@ from app.schemas.evidence import (
     EvidenceListResponse,
     EvidenceExtractResponse
 )
-from app.utils.file_storage import save_upload_file, stored_file
+from app.utils.file_storage import read_upload_file, sanitize_filename, save_upload_file, stored_file
+from app.services.binary_storage import DATABASE_PREFIX, add_binary_file, binary_download, read_binary_file
 from app.utils.text_extraction import extract_file_content
 from app.routes.deps import require_patient_owner
 
 from app.core.rate_limit import limit_processing
 
 router = APIRouter(prefix="/evidence", tags=["Evidence Management"])
+
+
+def extract_binary_document(content, extension):
+    with TemporaryDirectory(prefix="ff-extract-") as scratch:
+        path = Path(scratch) / f"document.{extension}"
+        path.write_bytes(content)
+        text, metadata = extract_file_content(path, extension, max_pdf_chars=16_384)
+    # Keep searchable text proportional to the binary storage budget.
+    return text[:16_384], metadata
 
 
 @router.post("/upload", dependencies=[Depends(limit_processing)], response_model=EvidenceResponse, status_code=status.HTTP_201_CREATED)
@@ -45,21 +56,30 @@ def upload_evidence(
 
     require_patient_owner(case, current_user, "Evidence")
 
-    # Save to secure storage
-    file_path, original_filename, file_type, file_size = save_upload_file(file, case_id)
-
-    # Automated text and metadata extraction
+    content = None
+    if title and len(title) > 255:
+        raise HTTPException(422, "Supporting record title must be at most 255 characters.")
+    if settings.STORAGE_BACKEND == "database":
+        original_filename, file_type, content = read_upload_file(file)
+        file_path = DATABASE_PREFIX + original_filename
+        file_size = len(content)
+    else:
+        file_path, original_filename, file_type, file_size = save_upload_file(file, case_id)
     try:
-        extracted_text, metadata = extract_file_content(file_path, file_type)
+        if content is None:
+            extracted_text, metadata = extract_file_content(file_path, file_type)
+        else:
+            extracted_text, metadata = extract_binary_document(content, file_type)
     except (ValueError, RuntimeError, OSError, KeyError):
-        Path(file_path).unlink(missing_ok=True)
+        if content is None:
+            Path(file_path).unlink(missing_ok=True)
         raise HTTPException(415, "The uploaded file could not be read.") from None
 
     evidence = Evidence(
         case_id=case.id,
         uploaded_by=current_user.id,
         title=title or original_filename,
-        filename=os.path.basename(file_path),
+        filename=original_filename if content is not None else os.path.basename(file_path),
         original_filename=original_filename,
         file_type=file_type,
         file_path=file_path,
@@ -69,9 +89,14 @@ def upload_evidence(
     )
     db.add(evidence)
     try:
+        if content is not None:
+            db.flush()
+            add_binary_file(db, owner_id=current_user.id, content=content, evidence_id=evidence.id)
         db.commit()
     except Exception:
-        Path(file_path).unlink(missing_ok=True)
+        db.rollback()
+        if content is None:
+            Path(file_path).unlink(missing_ok=True)
         raise
     db.refresh(evidence)
 
@@ -138,7 +163,12 @@ def download_evidence(
 
     require_patient_owner(evidence.case, current_user, "Evidence", evidence.id)
 
-    path = stored_file(evidence.file_path, Path(settings.UPLOAD_DIR) / f"case_{evidence.case_id}")
+    if evidence.file_path.startswith(DATABASE_PREFIX):
+        content = read_binary_file(db, owner_id=current_user.id, evidence_id=evidence.id)
+        response = binary_download(content, sanitize_filename(evidence.original_filename), "application/octet-stream")
+    else:
+        path = stored_file(evidence.file_path, Path(settings.UPLOAD_DIR) / f"case_{evidence.case_id}")
+        response = FileResponse(path, filename=evidence.original_filename, media_type="application/octet-stream")
 
     create_audit_log(
         db=db,
@@ -150,11 +180,7 @@ def download_evidence(
         ip_address=request.client.host if request.client else None
     )
 
-    return FileResponse(
-        path=path,
-        filename=evidence.original_filename,
-        media_type="application/octet-stream"
-    )
+    return response
 
 
 @router.post("/{evidence_id}/extract", dependencies=[Depends(limit_processing)], response_model=EvidenceExtractResponse)
@@ -170,8 +196,12 @@ def reextract_evidence(
 
     require_patient_owner(evidence.case, current_user, "Evidence", evidence.id)
 
-    path = stored_file(evidence.file_path, Path(settings.UPLOAD_DIR) / f"case_{evidence.case_id}")
-    extracted_text, metadata = extract_file_content(path, evidence.file_type)
+    if evidence.file_path.startswith(DATABASE_PREFIX):
+        content = read_binary_file(db, owner_id=current_user.id, evidence_id=evidence.id)
+        extracted_text, metadata = extract_binary_document(content, evidence.file_type)
+    else:
+        path = stored_file(evidence.file_path, Path(settings.UPLOAD_DIR) / f"case_{evidence.case_id}")
+        extracted_text, metadata = extract_file_content(path, evidence.file_type)
     evidence.extracted_text = extracted_text
     evidence.metadata_json = metadata
     db.commit()

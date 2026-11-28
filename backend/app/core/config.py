@@ -121,8 +121,10 @@ class Settings(BaseSettings):
                 raise ValueError("Public demo mode cannot be combined with local demo or global AI simulation.")
             if len(self.SECRET_KEY.strip()) < 32 or len(set(self.SECRET_KEY)) < 12:
                 raise ValueError("Public demo mode requires a strong JWT secret.")
-        if self.STORAGE_BACKEND not in {"filesystem", "persistent_disk"}:
+        if self.STORAGE_BACKEND not in {"filesystem", "persistent_disk", "database"}:
             raise ValueError("Invalid storage backend.")
+        if self.STORAGE_BACKEND == "database" and runtime_db.get_backend_name() != "postgresql":
+            raise ValueError("Database binary storage requires PostgreSQL.")
         if self.STORAGE_BACKEND == "persistent_disk":
             if self.STORAGE_ROOT is None or not self.STORAGE_ROOT.is_absolute():
                 raise ValueError("Persistent storage requires an absolute STORAGE_ROOT.")
@@ -134,8 +136,8 @@ class Settings(BaseSettings):
             for url in (runtime_db, migration_db):
                 if url.query.get("sslmode") not in {"require", "verify-ca", "verify-full"}:
                     raise ValueError("Production database connections require TLS.")
-            if self.STORAGE_BACKEND != "persistent_disk":
-                raise ValueError("Production requires a private persistent disk.")
+            if self.STORAGE_BACKEND not in {"persistent_disk", "database"}:
+                raise ValueError("Production requires private database storage or a persistent disk.")
             insecure_keys = {
                 "",
                 "changeme",
