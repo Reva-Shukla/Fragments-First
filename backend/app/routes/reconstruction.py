@@ -20,6 +20,7 @@ from app.services.reconstruction_service import reconstruction_service
 from app.routes.deps import check_case_access, check_statement_access, check_reconstruction_access
 
 from app.services.patient_history_service import intake_prompt, snapshot_intake
+from app.services.public_demo import demo_scope, validate_demo_payload
 
 from app.core.rate_limit import limit_processing
 
@@ -64,6 +65,7 @@ def submit_for_reconstruction(
     llm_output = reconstruction_service.reconstruct(
         original_text=statement.original_text,
         **({"intake": intake} if intake else {}),
+        **({"simulate": True} if demo_scope(current_user) else {}),
     )
 
     ai_source = llm_output.get("ai_source", "demo")
@@ -200,6 +202,7 @@ def approve_reconstruction(
     if reconstruction.statement.is_draft or reconstruction.case_id != reconstruction.statement.case_id:
         raise HTTPException(409, "This reconstruction does not reference a finalized narrative.")
 
+    validate_demo_payload(current_user, approval)
     reconstruction.is_approved = approval.is_approved
     reconstruction.victim_feedback = approval.feedback
     if approval.is_approved:
@@ -265,11 +268,13 @@ def request_reconstruction_correction(
     # (If live AI fails, raises LLMServiceError before modifying or creating any DB row)
     if statement.is_draft or old_recon.case_id != statement.case_id:
         raise HTTPException(409, "This reconstruction does not reference a finalized narrative.")
+    validate_demo_payload(current_user, correction)
     intake = intake_prompt(statement)
     llm_output = reconstruction_service.reconstruct(
         original_text=statement.original_text,
         correction_feedback=correction.correction_notes,
         **({"intake": intake} if intake else {}),
+        **({"simulate": True} if demo_scope(current_user) else {}),
     )
 
     ai_source = llm_output.get("ai_source", "demo")

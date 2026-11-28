@@ -1,4 +1,5 @@
 import re
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -13,7 +14,9 @@ from app.core.security import (
     is_demo_identity,
 )
 from app.core.audit import create_audit_log
-from app.core.rate_limit import limit_auth
+from app.core.rate_limit import limit_auth, public_demo_start_limit
+from app.models.public_demo import PublicDemoSession
+from app.services.public_demo import close_demo_sessions, create_public_demo, demo_scope, is_public_demo_email, utc
 from app.database.session import get_db
 from app.models.user import User
 from app.schemas.user import (
@@ -31,7 +34,8 @@ _DUMMY_PASSWORD_HASH = hash_password("unused-login-timing-fallback")
 def _serialize_user(user: User) -> UserResponse:
     """Serializes User ORM model and marks preset demo identities without exposing credentials."""
     resp = UserResponse.model_validate(user)
-    resp.is_demo = user.email in (settings.DEMO_VICTIM_EMAIL, settings.DEMO_INVESTIGATOR_EMAIL)
+    resp.is_public_demo = is_public_demo_email(user.email)
+    resp.is_demo = resp.is_public_demo or user.email in (settings.DEMO_VICTIM_EMAIL, settings.DEMO_INVESTIGATOR_EMAIL)
     return resp
 
 # Allowed characters in usernames: letters, numbers, underscores, hyphens, dots
@@ -99,7 +103,7 @@ def register(user_in: UserCreate, request: Request, db: Session = Depends(get_db
     if settings.is_production and len(user_in.password) < 12:
         raise HTTPException(422, "Use at least 12 characters for the password.")
 
-    if is_demo_identity(user_in.email):
+    if is_demo_identity(user_in.email) or is_public_demo_email(user_in.email):
         raise HTTPException(400, "This email address cannot be used for registration.")
 
     # Check email uniqueness
@@ -169,6 +173,8 @@ def get_demo_status():
     Returns whether LOCAL_DEMO_MODE is enabled on the server.
     Used by frontend login pages to determine whether to enable 'Explore Demo' buttons.
     """
+    if settings.PUBLIC_DEMO_MODE:
+        return DemoStatusResponse(enabled=True, allowed_roles=["victim", "investigator"], message="Temporary synthetic demo; AI is simulated.")
     if settings.is_production or not settings.LOCAL_DEMO_MODE:
         return DemoStatusResponse(
             enabled=False,
@@ -203,6 +209,10 @@ def create_demo_session(
     - Disallows arbitrary user impersonation.
     - Ensures demo dataset is seeded and intact.
     """
+    if settings.PUBLIC_DEMO_MODE:
+        public_demo_start_limit.check(request.client.host if request.client else "unknown")
+        session, patient, professional = create_public_demo(db)
+        return public_demo_token(session, patient if payload.role == "victim" else professional)
     if settings.is_production or not settings.LOCAL_DEMO_MODE:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -264,6 +274,30 @@ def create_demo_session(
     )
 
 
+def public_demo_token(session, user):
+    remaining = utc(session.expires_at) - datetime.now(timezone.utc)
+    if remaining.total_seconds() <= 0:
+        raise HTTPException(401, "Public demo session expired.")
+    token = create_access_token(
+        {"sub": user.email, "id": user.id, "role": user.role, "public_demo": session.id},
+        expires_delta=remaining,
+    )
+    return TokenResponse(access_token=token, token_type="bearer", user=_serialize_user(user))
+
+
+@router.post("/demo-switch", response_model=TokenResponse)
+def switch_demo_role(
+    payload: DemoSessionRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
+):
+    session = demo_scope(current_user)
+    if not session:
+        raise HTTPException(403, "An active public demo session is required.")
+    identity = db.get(User, session.patient_id if payload.role == "victim" else session.professional_id)
+    if not identity or not identity.is_active:
+        raise HTTPException(401, "Public demo session unavailable.")
+    return public_demo_token(session, identity)
+
+
 @router.post("/login", dependencies=[Depends(limit_auth)], response_model=TokenResponse)
 def login(
     login_data: UserLogin,
@@ -272,7 +306,7 @@ def login(
 ):
     """JSON-based login endpoint returning JWT access token."""
     user = db.query(User).filter(User.email == login_data.email).first()
-    if not verify_password(login_data.password, user.hashed_password if user else _DUMMY_PASSWORD_HASH) or not user or not user.is_active or demo_identity_disabled(user.email):
+    if not verify_password(login_data.password, user.hashed_password if user else _DUMMY_PASSWORD_HASH) or not user or not user.is_active or demo_identity_disabled(user.email) or is_public_demo_email(user.email):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
@@ -314,7 +348,7 @@ def login_form(
     if not user:
         user = db.query(User).filter(User.email == username.lower()).first()
 
-    if not verify_password(form_data.password, user.hashed_password if user else _DUMMY_PASSWORD_HASH) or not user or not user.is_active or demo_identity_disabled(user.email):
+    if not verify_password(form_data.password, user.hashed_password if user else _DUMMY_PASSWORD_HASH) or not user or not user.is_active or demo_identity_disabled(user.email) or is_public_demo_email(user.email):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
@@ -347,6 +381,9 @@ def get_me(current_user: User = Depends(get_current_user)):
 
 
 @router.post("/logout")
-def logout(current_user: User = Depends(get_current_user)):
-    """Acknowledges logout; the client must discard its bearer token."""
+def logout(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    session = demo_scope(current_user)
+    if session:
+        close_demo_sessions(db, PublicDemoSession.id == session.id)
+        db.commit()
     return {"message": "Successfully logged out. Client should discard the access token."}

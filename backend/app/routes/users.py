@@ -10,6 +10,7 @@ from app.models.case import Case
 from app.schemas.user import UserResponse
 from app.routes.deps import check_case_access
 from app.core.audit import create_audit_log
+from app.services.public_demo import PUBLIC_DEMO_DOMAIN, demo_scope, is_public_demo_email
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -29,6 +30,10 @@ def get_available_investigators(
     cannot be inadvertently assigned to the fictional demo investigator.
     """
     query = db.query(User).filter(User.role == "investigator", User.is_active == True)
+    scope = demo_scope(current_user)
+    if scope:
+        return query.filter(User.id == scope.professional_id).all()
+    query = query.filter(~User.email.endswith(PUBLIC_DEMO_DOMAIN))
     if current_user.email == settings.DEMO_VICTIM_EMAIL:
         query = query.filter(User.email == settings.DEMO_INVESTIGATOR_EMAIL)
     elif current_user.role != "admin":
@@ -43,6 +48,10 @@ def list_users(
 ):
     """Lists registered users (Investigator and Admin only), keeping demo accounts isolated."""
     query = db.query(User).filter(User.role != "victim")
+    scope = demo_scope(current_user)
+    if scope:
+        return query.filter(User.id == scope.professional_id).all()
+    query = query.filter(~User.email.endswith(PUBLIC_DEMO_DOMAIN))
     if current_user.role != "admin" and not _is_demo_email(current_user.email):
         query = query.filter(~User.email.in_([settings.DEMO_VICTIM_EMAIL, settings.DEMO_INVESTIGATOR_EMAIL]))
     elif _is_demo_email(current_user.email):
@@ -58,7 +67,10 @@ def get_user(
 ):
     """Gets user profile by ID with RBAC check."""
     user = db.query(User).filter(User.id == user_id).first()
-    if not user:
+    scope = demo_scope(current_user)
+    if not user or (scope and user.id not in (scope.patient_id, scope.professional_id)) or (
+        not scope and is_public_demo_email(user.email)
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
     if user.role == "victim" and user.id != current_user.id:
         if current_user.role != "investigator":

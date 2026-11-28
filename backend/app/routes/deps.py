@@ -10,6 +10,16 @@ from app.models.consent_receipt import ConsentReceipt
 from app.models.reconstruction import Reconstruction
 from app.models.statement import Statement
 from app.models.user import User
+from app.services.public_demo import demo_scope, is_public_demo_email
+
+
+def enforce_demo_case_boundary(case: Case, user: User) -> None:
+    scope = demo_scope(user)
+    if scope:
+        if case.victim_id != scope.patient_id:
+            raise HTTPException(404, "Case not found.")
+    elif case.victim and is_public_demo_email(case.victim.email):
+        raise HTTPException(404, "Case not found.")
 
 
 def _record_decision(
@@ -97,6 +107,7 @@ def check_case_access(
     resource_id: Optional[int] = None,
 ) -> None:
     """Enforce patient ownership or receipt-backed, approved-only professional access."""
+    enforce_demo_case_boundary(case, user)
     consent_expired = _expire_consent_if_needed(case)
     if user.role == "victim" and case.victim_id == user.id:
         _record_decision(case, user, True, "patient_owner", resource_type, resource_id)
@@ -229,6 +240,7 @@ def check_reconstruction_access(reconstruction: Reconstruction, user: User) -> N
 
 
 def require_patient_owner(case: Case, user: User, resource_type: str, resource_id: Optional[int] = None) -> None:
+    enforce_demo_case_boundary(case, user)
     if user.role == "victim" and case.victim_id == user.id:
         _record_decision(case, user, True, "patient_owner", resource_type, resource_id)
         return

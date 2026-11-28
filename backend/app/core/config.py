@@ -49,6 +49,7 @@ class Settings(BaseSettings):
     # Local Demo Mode & Credentials Configuration
     # Disabled by default; unavailable in production unless explicitly enabled via LOCAL_DEMO_MODE=true
     LOCAL_DEMO_MODE: bool = False
+    PUBLIC_DEMO_MODE: bool = False
     DEMO_VICTIM_EMAIL: str = "patient.demo@example.com"
     DEMO_VICTIM_PASSWORD: str = ""
     DEMO_VICTIM_USERNAME: str = "SafeHarbor_42"
@@ -115,6 +116,11 @@ class Settings(BaseSettings):
                     raise ValueError("Runtime and migration endpoints must target the same PostgreSQL database and branch.")
             if self.LOCAL_DEMO_MODE or self.DEMO_MODE:
                 raise ValueError("Synthetic demo modes require an isolated SQLite database.")
+        if self.PUBLIC_DEMO_MODE:
+            if self.LOCAL_DEMO_MODE or self.DEMO_MODE:
+                raise ValueError("Public demo mode cannot be combined with local demo or global AI simulation.")
+            if len(self.SECRET_KEY.strip()) < 32 or len(set(self.SECRET_KEY)) < 12:
+                raise ValueError("Public demo mode requires a strong JWT secret.")
         if self.STORAGE_BACKEND not in {"filesystem", "persistent_disk"}:
             raise ValueError("Invalid storage backend.")
         if self.STORAGE_BACKEND == "persistent_disk":

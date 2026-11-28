@@ -14,6 +14,7 @@ def _production_settings(**overrides):
         "DEMO_MODE": False,
         "FRONTEND_ORIGINS": ["https://patient.example.org"],
         "DATABASE_URL": "postgresql://example.org/health?sslmode=require",
+        "DATABASE_MIGRATION_URL": None,
         "STORAGE_BACKEND": "persistent_disk",
         "STORAGE_ROOT": Path.cwd(),
         "_env_file": None,

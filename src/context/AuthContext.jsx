@@ -108,10 +108,10 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
-  const demoLogin = useCallback(async (role) => {
-    setLoading(true);
+  const demoLogin = useCallback(async (role, switchRole = false) => {
+    if (!switchRole) setLoading(true);
     try {
-      const { data } = await authApi.demoSession(role);
+      const { data } = await (switchRole ? authApi.switchDemoRole(role) : authApi.demoSession(role));
       localStorage.setItem('ff_token', data.access_token);
       localStorage.setItem('ff_user', JSON.stringify(data.user));
       localStorage.setItem('ff_demo_session', 'true');
@@ -119,17 +119,24 @@ export const AuthProvider = ({ children }) => {
       setUser(data.user);
       return data.user;
     } finally {
-      setLoading(false);
+      if (!switchRole) setLoading(false);
     }
   }, []);
 
   const logout = useCallback(async () => {
+    if (user?.is_public_demo) {
+      try {
+        await authApi.logout();
+      } catch {
+        // The temporary session still expires on the server.
+      }
+    }
     localStorage.removeItem('ff_token');
     localStorage.removeItem('ff_user');
     localStorage.removeItem('ff_demo_session');
     setDemoSessionFlag(false);
     setUser(null);
-  }, []);
+  }, [user?.is_public_demo]);
 
   // Display name: never falls back to email in victim-facing contexts
   const displayName = user?.username || user?.full_name || 'You';

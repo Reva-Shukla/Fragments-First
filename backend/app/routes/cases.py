@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.services.public_demo import demo_scope, is_public_demo_email, validate_demo_payload
 from app.core.security import get_current_user, require_roles
 from app.core.audit import create_audit_log
 from app.database.session import get_db
@@ -27,7 +28,7 @@ from app.schemas.case import (
     ConsentReceiptResponse,
     DashboardStatsResponse,
 )
-from app.routes.deps import check_case_access, is_case_accessible, require_patient_owner
+from app.routes.deps import check_case_access, enforce_demo_case_boundary, is_case_accessible, require_patient_owner
 
 router = APIRouter(prefix="/cases", tags=["Cases"])
 
@@ -64,6 +65,7 @@ def create_case(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only patients can create their own health histories.",
         )
+    validate_demo_payload(current_user, case_in)
     case = Case(
         title=case_in.title,
         description=case_in.description,
@@ -286,6 +288,7 @@ def update_case(
 
     require_patient_owner(case, current_user, "Case")
 
+    validate_demo_payload(current_user, case_in)
     if case_in.title is not None:
         case.title = case_in.title
     if case_in.description is not None:
@@ -331,6 +334,11 @@ def assign_investigator(
     ).first()
     if not investigator:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Investigator user not found")
+    scope = demo_scope(current_user)
+    if (scope and investigator.id != scope.professional_id) or (
+        not scope and is_public_demo_email(investigator.email)
+    ):
+        raise HTTPException(404, "Investigator user not found")
     patient_is_demo = current_user.email == settings.DEMO_VICTIM_EMAIL
     professional_is_demo = investigator.email == settings.DEMO_INVESTIGATOR_EMAIL
     if patient_is_demo != professional_is_demo:
@@ -373,6 +381,7 @@ def update_case_consent(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
+    enforce_demo_case_boundary(case, current_user)
     if current_user.role != "victim" or case.victim_id != current_user.id:
         create_audit_log(
             db=db,
@@ -488,6 +497,7 @@ def get_consent_receipts(
     case = db.query(Case).filter(Case.id == case_id).first()
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
+    enforce_demo_case_boundary(case, current_user)
     if current_user.role != "victim" or case.victim_id != current_user.id:
         create_audit_log(
             db=db,
@@ -517,6 +527,7 @@ def get_case_activity(
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
 
+    enforce_demo_case_boundary(case, current_user)
     if current_user.role != "victim" or case.victim_id != current_user.id:
         create_audit_log(
             db=db,

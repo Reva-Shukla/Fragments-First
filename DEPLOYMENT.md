@@ -37,7 +37,7 @@ After approval, select **New → Blueprint**, connect the repository, select `ma
 | `RECONSTRUCTION_MODEL` | `gemini-3.5-flash-lite` |
 | `TRANSCRIPTION_PROVIDER` | `gemini` |
 | `TRANSCRIPTION_MODEL` | `gemini-3.5-flash-lite` |
-| `DEMO_MODE`, `LOCAL_DEMO_MODE` | `false` |
+| `DEMO_MODE`, `LOCAL_DEMO_MODE`, `PUBLIC_DEMO_MODE` | `false` |
 | `STORAGE_BACKEND` | `persistent_disk` |
 | `STORAGE_ROOT` | `/var/data` |
 
@@ -51,6 +51,14 @@ Render provides `PORT`. `/health` is liveness and `/ready` checks database conne
 
 Neon, Render, Vercel, and Gemini accounts are required. Render compute and disk are paid. Check the other service quotas and billing before provisioning.
 
-## Optional synthetic demo
+## Optional public hackathon demo
+
+Apply Alembic with the direct database URL before enabling `PUBLIC_DEMO_MODE=true`. Leave `LOCAL_DEMO_MODE=false` and `DEMO_MODE=false`. Use an event database without real patient data when possible. Both login pages get demo availability from the backend. Each new session provisions a separate fictional patient, professional and history. Use the portal banner to switch roles within the same session. Normal credentials still use normal authentication and normal AI settings.
+
+The public demo expires after 45 minutes. Signing out closes the pair, and new session creation deactivates expired pairs. Records are retained. A database can retain up to 1,000 sessions, with at most 80 active at a time. Plan a dedicated event database if sustained demo access is needed. No shared password is issued. Limits are four starts per IP per minute, 120 authenticated requests per session per minute, 80 writes and eight simulated reconstructions or corrections per session. Record writes are capped at 16 KiB each. Binary uploads, voice transcription, PDF generation and other provider-backed tools are disabled for public visitors. Public demo reconstruction is labeled simulated and never calls Gemini.
+
+Turn the flag off and restart to disable entry and existing public demo tokens. Keep both local/shared demo flags off in production. Put request-size and abuse limits at ingress before public release.
+
+## Optional local synthetic demo
 
 Use a fresh local SQLite file and separate file directories. Set `APP_ENV=development`, `LOCAL_DEMO_MODE=true`, and unique demo account passwords. Set `DEMO_MODE=true` to avoid provider calls. From `backend/` run `python -m app.database.demo_seed --confirm-isolated`. Both demo flags are prohibited in production and on PostgreSQL.

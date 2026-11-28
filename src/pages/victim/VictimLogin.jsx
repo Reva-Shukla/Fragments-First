@@ -91,7 +91,7 @@ export default function VictimLogin() {
     } catch (err) {
       const msg =
         err.response?.data?.detail ||
-        'Demo login is currently unavailable. Ensure LOCAL_DEMO_MODE=True in backend configuration.';
+        'Demo login is unavailable right now.';
       setAuthError(msg);
       toast(msg, 'error');
     } finally {
@@ -199,7 +199,7 @@ export default function VictimLogin() {
         </button>
       </form>
 
-      {/* Conditional Local Demo Launch (only when LOCAL_DEMO_MODE=true) */}
+      {/* Demo availability is controlled by the backend. */}
       {demoEnabled && (
         <div className="auth-demo-box">
           <div className="text-[11px] font-semibold text-[#7A5C2E] uppercase tracking-wider mb-2.5 flex items-center justify-between font-mono">

@@ -44,6 +44,8 @@ class WindowLimit:
 
 auth_limit = WindowLimit(60)
 processing_limit = WindowLimit(20)
+public_demo_start_limit = WindowLimit(4)
+public_demo_request_limit = WindowLimit(120)
 
 
 def limit_auth(request: Request) -> None:

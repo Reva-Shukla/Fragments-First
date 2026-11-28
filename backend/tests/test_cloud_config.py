@@ -25,7 +25,7 @@ def test_postgresql_refuses_wrong_branch_and_demo_modes():
     with pytest.raises(ValidationError, match="same PostgreSQL"):
         Settings(_env_file=None, DATABASE_URL=url, DATABASE_MIGRATION_URL=url.replace("example", "other"))
     with pytest.raises(ValidationError, match="isolated SQLite"):
-        Settings(_env_file=None, DATABASE_URL=url, LOCAL_DEMO_MODE=True)
+        Settings(_env_file=None, DATABASE_URL=url, DATABASE_MIGRATION_URL=None, LOCAL_DEMO_MODE=True)
 
 
 def test_private_storage_requires_mount(tmp_path, monkeypatch):

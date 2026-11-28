@@ -134,7 +134,7 @@ export const Login = () => {
         setErrorMessage(detail);
       } else {
         setErrorMessage(
-          'Professional demo login unavailable. Ensure LOCAL_DEMO_MODE=True in backend configuration.'
+          'Professional demo login is unavailable right now.'
         );
       }
     } finally {
@@ -274,7 +274,7 @@ export const Login = () => {
         </button>
       </form>
 
-      {/* Conditional Local Demo Launch (only when LOCAL_DEMO_MODE=true) */}
+      {/* Demo availability is controlled by the backend. */}
       {demoEnabled && (
         <div className="auth-demo-box">
           <div className="text-[11px] font-semibold text-[#7A5C2E] uppercase tracking-wider mb-2.5 flex items-center justify-between font-mono">

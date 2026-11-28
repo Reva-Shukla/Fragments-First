@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useCase } from '../../context/CaseContext';
 import { useAuth } from '../../context/AuthContext';
+import PublicDemoSwitch from '../common/PublicDemoSwitch';
 
 function getConsentScope(caseItem) {
   if (
@@ -118,7 +119,7 @@ export const Header = ({ onMenuClick }) => {
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#FAF6EF] border border-[#C5A77B]/60 text-[11px] font-mono font-semibold text-[#8E6E3C] shadow-2xs"
           >
             <Sparkles className="w-3.5 h-3.5 text-[#C5A77B] shrink-0" />
-            <span>Demo Environment — Fictional Data</span>
+            {currentUser?.is_public_demo ? <PublicDemoSwitch /> : <span>Demo Environment — Fictional Data</span>}
           </div>
         )}
       </div>

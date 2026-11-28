@@ -61,6 +61,7 @@ export const authApi = {
   logout: () => client.post('/auth/logout'),
   checkUsername: (username) => client.get('/auth/check-username', { params: { username } }),
   demoSession: (role) => client.post('/auth/demo-session', { role }),
+  switchDemoRole: (role) => client.post('/auth/demo-switch', { role }),
   getDemoStatus: () => client.get('/auth/demo-status'),
 };
 

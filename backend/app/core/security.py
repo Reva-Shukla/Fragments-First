@@ -1,14 +1,16 @@
 from datetime import datetime, timezone, timedelta
+import re
 from typing import Any, List, Optional
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.database.session import get_db
 from app.models.user import User
+from app.services.public_demo import authenticate_demo, charge_demo_write, is_public_demo_email
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/token")
 
@@ -65,7 +67,13 @@ def demo_identity_disabled(email: str) -> bool:
     return is_demo_identity(email) and (settings.is_production or not settings.LOCAL_DEMO_MODE)
 
 
+PUBLIC_DEMO_WRITE = re.compile(
+    r"/(?:cases(?:/\d+(?:/(?:assign|consent))?)?|statements(?:/\d+)?|reconstruction/(?:submit|\d+/(?:approve|correct)))"
+)
+
+
 def get_current_user(
+    request: Request,
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> User:
@@ -86,6 +94,19 @@ def get_current_user(
     user = db.query(User).filter(User.email == email).first()
     if user is None or not user.is_active or demo_identity_disabled(email) or type(payload["id"]) is not int or payload["id"] != user.id:
         raise credentials_exception
+    if is_public_demo_email(email):
+        from app.core.rate_limit import public_demo_request_limit
+
+        session = authenticate_demo(db, user, payload)
+        public_demo_request_limit.check(session.id)
+        relative_path = request.url.path.removeprefix(settings.API_V1_STR)
+        if relative_path.startswith("/contradictions/"):
+            raise HTTPException(403, "This feature is unavailable in the public demo.")
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and relative_path not in {"/auth/demo-switch", "/auth/logout"}:
+            if not PUBLIC_DEMO_WRITE.fullmatch(relative_path):
+                raise HTTPException(403, "This feature is unavailable in the public demo.")
+            simulation = relative_path == "/reconstruction/submit" or relative_path.endswith("/correct")
+            charge_demo_write(db, session, simulation=simulation)
     return user
 
 

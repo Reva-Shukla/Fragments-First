@@ -46,6 +46,7 @@ class UserResponse(UserBase):
     username: Optional[str] = None
     is_active: bool
     is_demo: bool = False
+    is_public_demo: bool = False
     created_at: datetime
     updated_at: datetime
 

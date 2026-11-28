@@ -47,7 +47,7 @@ You must output valid JSON matching this schema:
 """
 
     @classmethod
-    def reconstruct(cls, original_text: str, correction_feedback: Optional[str] = None, intake: Optional[dict] = None) -> Dict[str, Any]:
+    def reconstruct(cls, original_text: str, correction_feedback: Optional[str] = None, intake: Optional[dict] = None, simulate: bool = False) -> Dict[str, Any]:
         """
         Reconstructs a fragmented victim statement while strictly adhering to ethical constraints.
         """
@@ -85,6 +85,9 @@ Please adjust the reconstruction in accordance with the victim's feedback while 
         uncertain_keywords = ["maybe", "think", "probably", "not sure", "around", "can't remember", "guess", "might"]
         found_uncertainties = [word for word in uncertain_keywords if word in original_text.lower()]
         
+        if simulate and correction_feedback and not is_adversarial:
+            fallback_reconstruction += f"\n\nPatient correction: {correction_feedback}"
+
         excerpt = next((line for line in lines if len(line) <= 5000), None)
         start = original_text.find(excerpt) if excerpt else 0
         demo_fallback = {
@@ -106,11 +109,15 @@ Please adjust the reconstruction in accordance with the victim's feedback while 
             "requires_victim_review": True
         }
 
-        result = llm_service.generate_json(
-            prompt=prompt,
-            system_instruction=cls.ETHICAL_SYSTEM_INSTRUCTION,
-            demo_fallback=demo_fallback,
-            required_keys=["reconstructed_statement"],
+        result = (
+            {**demo_fallback, "_meta": {"source": "demo"}}
+            if simulate
+            else llm_service.generate_json(
+                prompt=prompt,
+                system_instruction=cls.ETHICAL_SYSTEM_INSTRUCTION,
+                demo_fallback=demo_fallback,
+                required_keys=["reconstructed_statement"],
+            )
         )
 
         ai_source = result.get("_meta", {}).get("source", "demo")

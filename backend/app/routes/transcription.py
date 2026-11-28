@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.audit import create_audit_log
 from app.core.config import settings
 from app.core.security import get_current_user
+from app.services.public_demo import demo_scope
 from app.database.session import get_db
 from app.models.user import User
 from app.schemas.transcription import TranscriptionResponse, TranscriptionStatusResponse
@@ -26,7 +27,10 @@ def get_transcription_status(current_user: User = Depends(get_current_user)):
     Returns whether speech-to-text transcription is configured on this server,
     along with safe limits (max duration, max size, supported audio MIME types).
     """
-    return TranscriptionStatusResponse(**transcription_service.get_status())
+    result = transcription_service.get_status()
+    if demo_scope(current_user):
+        result.update(available=False, message="Voice transcription is disabled in the public demo.")
+    return TranscriptionStatusResponse(**result)
 
 
 @router.post("/transcribe", dependencies=[Depends(limit_processing)], response_model=TranscriptionResponse)

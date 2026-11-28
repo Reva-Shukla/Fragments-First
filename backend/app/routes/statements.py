@@ -13,6 +13,7 @@ from app.schemas.statement import StatementCreate, StatementUpdate, StatementRes
 from app.routes.deps import check_case_access, check_statement_access
 
 from app.services.patient_history_service import save_intake, validate_source
+from app.services.public_demo import demo_scope, validate_demo_payload
 
 router = APIRouter(prefix="/statements", tags=["Statements"])
 
@@ -51,6 +52,9 @@ def submit_statement(
             detail="Only the patient owner can author or submit patient statements."
         )
 
+    validate_demo_payload(current_user, statement_in)
+    if demo_scope(current_user) and statement_in.audio_file_path:
+        raise HTTPException(403, "Audio storage is unavailable in the public demo.")
     case = db.query(Case).filter(Case.id == statement_in.case_id).first()
     if not case:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Case not found")
@@ -172,6 +176,7 @@ def update_statement(
     if statement.victim_id != current_user.id or statement.case.victim_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the patient owner can edit this narrative.")
 
+    validate_demo_payload(current_user, statement_in)
     if statement.is_draft:
         # Can update draft directly
         if statement_in.original_text is not None:

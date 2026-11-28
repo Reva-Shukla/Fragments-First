@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import VictimLayout from '../../components/victim/VictimLayout';
 import { useToast } from '../../components/victim/Toast';
+import { useAuth } from '../../context/AuthContext';
 import { casesApi, evidenceApi, reportsApi } from '../../api/client';
 import { 
   ShieldCheck, 
@@ -69,6 +70,7 @@ function RedactedPreview({ text, redacted }) {
 
 export default function RedactionStudio() {
   const toast = useToast();
+  const { user } = useAuth();
   const [text, setText] = useState('');
   const [redacted, setRedacted] = useState(new Set());
   const [mode, setMode] = useState('edit'); // 'edit' | 'mark' | 'preview'
@@ -231,7 +233,8 @@ export default function RedactionStudio() {
         {!loadingRecords && !recordsError && cases.length === 0 && (
           <p className="text-xs">Save a health narrative first to create a history for your upload.</p>
         )}
-        {!!cases.length && (
+        {user?.is_public_demo && <p className="text-xs">Uploads and PDF generation are disabled in the public demo.</p>}
+        {!user?.is_public_demo && !!cases.length && (
           <form onSubmit={handleUpload} className="space-y-3">
             <label className="block text-sm">
               Health history

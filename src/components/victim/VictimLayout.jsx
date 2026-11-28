@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import PublicDemoSwitch from '../common/PublicDemoSwitch';
 import { SidebarBrandHeader, SidebarDecorativeFooter } from '../layout/SidebarChrome';
 import KintsugiHeartEmblem from '../landing/KintsugiHeartEmblem';
 import {
@@ -28,7 +29,7 @@ const NAV_BASE_ITEMS = [
 ];
 
 export default function VictimLayout({ children }) {
-  const { displayName, logout, isDemoSession } = useAuth();
+  const { displayName, logout, isDemoSession, user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -174,7 +175,7 @@ export default function VictimLayout({ children }) {
           {isDemoSession && (
             <div id="patient-demo-banner" className="victim-demo-banner">
               <Sparkles className="w-3.5 h-3.5 text-[#805C30] shrink-0" aria-hidden="true" />
-              <span>Demo Environment — Fictional Data</span>
+              {user?.is_public_demo ? <PublicDemoSwitch /> : <span>Demo Environment — Fictional Data</span>}
             </div>
           )}
           {children}
