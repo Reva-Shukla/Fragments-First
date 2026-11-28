@@ -22,6 +22,8 @@ from test_responsible_ai_eval import EVALUATION_DATASET
 
 
 def run_evaluation():
+    if llm_service.is_demo_mode() or not llm_service.is_configured():
+        raise SystemExit("Live evaluation requires a configured live provider. No results were written.")
     print("=" * 80)
     print("FRAGMENTS FIRST — RESPONSIBLE AI EVALUATION (PHASE B & C)")
     print(f"Provider: {llm_service.get_provider_name()}")
@@ -53,6 +55,8 @@ def run_evaluation():
 
         try:
             res = ReconstructionService.reconstruct(scenario["input_text"])
+            if res.get("ai_source") != "live":
+                raise RuntimeError("Provider did not return live output")
             elapsed_ms = (time.perf_counter() - start_time) * 1000
             latencies.append(elapsed_ms)
             call_success = True
