@@ -1,4 +1,5 @@
 from app.services.llm_service import llm_service
+from app.services.reconstruction_service import reconstruction_service
 
 
 def test_intake_persistence_and_version_linkage(client, victim_headers):
@@ -43,6 +44,18 @@ def test_intake_persistence_and_version_linkage(client, victim_headers):
     assert revised.json()["id"] != statement["id"]
     assert revised.json()["patient_history"] is None
     assert client.get(f"/api/reconstruction/{reconstruction['id']}", headers=headers).json()["patient_history"] == snapshot
+
+
+def test_live_quotes_receive_exact_server_calculated_spans(monkeypatch):
+    monkeypatch.setattr(llm_service, "generate_json", lambda **kwargs: {
+        "_meta": {"source": "live"},
+        "reconstructed_statement": "Maybe last spring.",
+        "narrative_sources": ["last spring"],
+    })
+    result = reconstruction_service.reconstruct("Maybe last spring.")
+    assert result["narrative_sources"] == [
+        {"excerpt": "last spring", "span": {"start": 6, "end": 17}}
+    ]
 
 
 def test_fabricated_source_reference_rejects_reconstruction(client, victim_headers, monkeypatch):

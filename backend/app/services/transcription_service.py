@@ -55,7 +55,11 @@ VERBATIM_TRANSCRIPTION_PROMPT = (
     "2. Do NOT add, invent, or infer missing words, names, times, diagnoses, or facts.\n"
     "3. If a word or phrase is genuinely unintelligible, write [inaudible].\n"
     "4. Do NOT summarize, interpret, diagnose, or evaluate credibility or liability.\n"
-    "5. Output ONLY the plain transcript text with no preamble, markdown, or commentary."
+    "5. Transcribe from the first spoken word to the last. Include spoken introductions, "
+    "disclaimers, asides, and closing remarks, even if they are unrelated to the topic. "
+    "Never omit sentences that sound like setup or commentary.\n"
+    "6. Output only the spoken words as plain text. Do not add your own introduction, "
+    "markdown, or commentary."
 )
 
 
