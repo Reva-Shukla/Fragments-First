@@ -29,10 +29,13 @@ export const InvestigationReports = () => {
     error: casesError,
     fetchCases,
   } = useCase();
-  const [archivedReports, setArchivedReports] = useState([]);
+  const [archive, setArchive] = useState({ caseId: null, reports: [] });
+  const archivedReports = archive.caseId === currentCase?.id ? archive.reports : [];
+  const [download, setDownload] = useState({ id: null, error: '' });
   const [reportsStatus, setReportsStatus] = useState('idle');
   const [reportsError, setReportsError] = useState('');
   const mountedRef = useRef(true);
+  const requestRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -42,13 +45,15 @@ export const InvestigationReports = () => {
   }, []);
 
   const loadReports = useCallback(async (caseId) => {
+    const request = ++requestRef.current;
     if (!caseId) {
-      setArchivedReports([]);
+      setArchive({ caseId: null, reports: [] });
       setReportsStatus('ready');
       setReportsError('');
       return;
     }
 
+    setArchive({ caseId, reports: [] });
     setReportsStatus('loading');
     setReportsError('');
     try {
@@ -56,12 +61,16 @@ export const InvestigationReports = () => {
       if (!Array.isArray(data)) {
         throw new Error('The archived report response was not in the expected format.');
       }
-      if (!mountedRef.current) return;
-      setArchivedReports(data);
+      if (!mountedRef.current || request !== requestRef.current) return;
+      setArchive({ caseId, reports: data });
       setReportsStatus('ready');
     } catch (error) {
-      if (!mountedRef.current) return;
-      setArchivedReports([]);
+      if (!mountedRef.current || request !== requestRef.current) return;
+      setArchive({ caseId, reports: [] });
+      if (error.response?.status === 403) {
+        setReportsStatus('restricted');
+        return;
+      }
       setReportsStatus('error');
       setReportsError(error.response?.data?.detail || error.message || 'Could not load archived patient history reports.');
     }
@@ -76,6 +85,22 @@ export const InvestigationReports = () => {
   const informationItems = Array.isArray(currentCase?.claims) ? currentCase.claims : [];
   const documents = Array.isArray(currentCase?.evidence) ? currentCase.evidence : [];
   const latestArchive = archivedReports[0] || null;
+
+  const handleDownload = async (reportId) => {
+    setDownload({ id: reportId, error: '' });
+    try {
+      const { data } = await reportsApi.download(reportId);
+      const url = URL.createObjectURL(data);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `patient-history-report-${reportId}.pdf`;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setDownload({ id: null, error: '' });
+    } catch {
+      setDownload({ id: null, error: 'Could not download the report. Check access and try again.' });
+    }
+  };
 
   const handleExportJson = () => {
     const data = {
@@ -322,10 +347,15 @@ export const InvestigationReports = () => {
           <div className="text-[10px] font-mono uppercase tracking-wider text-[#5E7A91] mb-3 font-semibold">
             Archived Patient History Reports ({archivedReports.length})
           </div>
+          {download.error && <p role="alert" className="text-xs text-red-800">{download.error}</p>}
           {reportsStatus === 'loading' ? (
             <p className="text-xs text-[#5E7A91]">Loading archived report records…</p>
           ) : reportsStatus === 'error' ? (
             <p className="text-xs text-[#9B2C2C]">Archived report records are unavailable.</p>
+          ) : reportsStatus === 'restricted' ? (
+            <p className="p-4 bg-white border border-[#D8D2C6] rounded-2xl text-xs text-[#5E7A91]">
+              Archived reports are private to the patient who owns this health history.
+            </p>
           ) : archivedReports.length === 0 ? (
             <p className="p-4 bg-white border border-[#D8D2C6] rounded-2xl text-xs text-[#5E7A91]">
               No archived reports were returned for this patient history.
@@ -340,14 +370,14 @@ export const InvestigationReports = () => {
                       {report.report_type || 'Type not provided'} · {formatDate(report.created_at)}
                     </span>
                   </span>
-                  <a
-                    href={reportsApi.downloadUrl(report.id)}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <button
+                    type="button"
+                    onClick={() => handleDownload(report.id)}
+                    disabled={download.id !== null}
                     className="px-3 py-1.5 rounded-lg bg-[#EAF1F7] text-[#294D6B] font-semibold text-[11px] hover:bg-[#294D6B] hover:text-white transition-colors shrink-0"
                   >
-                    Download
-                  </a>
+                    {download.id === report.id ? 'Downloading…' : 'Download'}
+                  </button>
                 </li>
               ))}
             </ul>

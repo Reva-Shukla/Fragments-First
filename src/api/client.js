@@ -157,7 +157,7 @@ export const reportsApi = {
     client.post('/reports/generate', { case_id: caseId, report_type: reportType }),
   getByCase: (caseId) => client.get(`/reports/case/${caseId}`),
   getOne: (id) => client.get(`/reports/${id}`),
-  downloadUrl: (id) => `${API_BASE}/reports/${id}/download`,
+  download: (id) => client.get(`/reports/${id}/download`, { responseType: 'blob' }),
 };
 
 // ── Audit Logs Endpoints ──────────────────────────────────────────

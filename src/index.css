@@ -966,10 +966,10 @@ html body .auth-shell a.auth-footer-link-gold:hover {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px 9px;
+  padding: 8px 11px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 7px;
 }
 
 .ff-sidebar a.ff-sidebar-pill {
@@ -990,7 +990,7 @@ html body .auth-shell a.auth-footer-link-gold:hover {
 }
 
 .ff-sidebar-pill-label {
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .ff-sidebar a.ff-sidebar-pill:hover {

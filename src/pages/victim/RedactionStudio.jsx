@@ -76,24 +76,29 @@ export default function RedactionStudio() {
   const [exported, setExported] = useState('');
   const [supportingRecords, setSupportingRecords] = useState([]);
   const [loadingRecords, setLoadingRecords] = useState(true);
+  const [cases, setCases] = useState([]);
+  const [recordsError, setRecordsError] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
 
   useEffect(() => {
     let active = true;
     async function loadSupportingRecords() {
       try {
         const { data: caseList } = await casesApi.list();
-        const all = [];
-        for (const c of caseList) {
-          try {
-            const { data: evData } = await evidenceApi.getByCase(c.id);
-            (evData?.items || []).forEach((ev) => all.push({ ...ev, caseTitle: c.title }));
-          } catch {
-            // skip
-          }
-        }
-        if (active) setSupportingRecords(all);
+        if (!Array.isArray(caseList)) throw new Error('The case list could not be loaded.');
+        if (!active) return;
+        setCases(caseList);
+        const results = await Promise.allSettled(caseList.map(async (caseItem) => {
+          const { data } = await evidenceApi.getByCase(caseItem.id);
+          if (!Array.isArray(data?.items)) throw new Error('Invalid records response.');
+          return data.items.map((record) => ({ ...record, caseTitle: caseItem.title }));
+        }));
+        if (!active) return;
+        setSupportingRecords(results.flatMap((result) => result.status === 'fulfilled' ? result.value : []));
+        if (results.some((result) => result.status === 'rejected')) setRecordsError('Some supporting records could not be loaded.');
       } catch {
-        // ignore if no cases
+        if (active) setRecordsError('Could not load your health histories and supporting records.');
       } finally {
         if (active) setLoadingRecords(false);
       }
@@ -103,6 +108,29 @@ export default function RedactionStudio() {
       active = false;
     };
   }, []);
+
+  const handleUpload = async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const caseItem = cases.find(({ id }) => String(id) === values.get('caseId'));
+    const file = values.get('record');
+    if (!caseItem || !file?.size) return;
+    setUploading(true);
+    setUploadError('');
+    try {
+      const { data } = await evidenceApi.upload(caseItem.id, file);
+      if (!data?.id || data.case_id !== caseItem.id) throw new Error('The server did not confirm the upload.');
+      setSupportingRecords((current) => [{ ...data, caseTitle: caseItem.title }, ...current]);
+      form.reset();
+      toast('Supporting record uploaded privately.', 'success');
+    } catch (error) {
+      const detail = error.response?.data?.detail;
+      setUploadError(typeof detail === 'string' ? detail : error.message || 'Upload failed.');
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const toggleRedact = useCallback((wordIndex) => {
     setRedacted((prev) => {
@@ -150,8 +178,7 @@ export default function RedactionStudio() {
           <span className="prototype-label">Prototype Only — Local Preview</span>
         </div>
         <p className="page-header-subtitle">
-          Obscure personal identifiers, provider names, addresses, or sensitive health details before sharing supporting documentation.
-          Runs entirely in your local browser — your original records are never modified or sent to any server.
+          Upload supporting files to your private health history or make a redacted copy of text in your browser.
         </p>
       </div>
 
@@ -168,6 +195,37 @@ export default function RedactionStudio() {
         </div>
       </div>
 
+      <section className="card mb-6">
+        <h2 className="section-title">Upload a supporting record</h2>
+        {loadingRecords && <p role="status" className="text-xs">Loading health histories and supporting records…</p>}
+        {recordsError && <p role="alert" className="notice notice-rose text-xs">{recordsError}</p>}
+        {!loadingRecords && !recordsError && cases.length === 0 && (
+          <p className="text-xs">Save a health narrative first to create a history for your upload.</p>
+        )}
+        {!!cases.length && (
+          <form onSubmit={handleUpload} className="space-y-3">
+            <label className="block text-sm">
+              Health history
+              <select className="form-input mt-1" name="caseId" required defaultValue="">
+                <option value="" disabled>Select a health history</option>
+                {cases.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+              </select>
+            </label>
+            <label className="block text-sm">
+              Supporting file
+              <input className="form-input mt-1" type="file" name="record" required />
+            </label>
+            {uploadError && <p role="alert" className="notice notice-rose text-xs">{uploadError}</p>}
+            <button type="submit" className="btn btn-primary btn-sm" disabled={uploading || loadingRecords}>
+              {uploading ? 'Uploading…' : 'Upload privately'}
+            </button>
+          </form>
+        )}
+      </section>
+
+      {!loadingRecords && !recordsError && !!cases.length && supportingRecords.length === 0 && (
+        <p className="notice notice-muted mb-6 text-xs">There are no supporting records on file.</p>
+      )}
       {/* Database-Backed Supporting Records */}
       {!loadingRecords && supportingRecords.length > 0 && (
         <div className="card mb-6">
