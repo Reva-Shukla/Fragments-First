@@ -7,7 +7,8 @@ import uvicorn
 import logging
 
 from app.core.config import settings
-from app.database.session import init_db
+from app.database.session import database_ready, init_db
+from app.utils.file_storage import initialize_storage
 from app.services.llm_service import llm_service, LLMServiceError
 from app.services.transcription_service import TranscriptionError
 
@@ -40,6 +41,7 @@ async def lifespan(app: FastAPI):
     # Startup: Initialize DB tables
     logger.info("Initializing database tables...")
     init_db()
+    initialize_storage()
     logger.info(f"LLM Provider: {settings.LLM_PROVIDER} (Demo Mode: {llm_service.is_demo_mode()})")
     yield
     # Shutdown logic if any
@@ -171,12 +173,18 @@ def root():
 def health_check():
     return {
         "status": "healthy",
-        "database": "connected",
         "llm_provider": settings.LLM_PROVIDER,
         "demo_mode": llm_service.is_demo_mode(),
         "ai_mode": "demo" if llm_service.is_demo_mode() else "live",
         "ai_configured": llm_service.is_configured(),
     }
+
+
+@app.get("/ready", tags=["System"])
+def readiness_check():
+    if not database_ready():
+        return JSONResponse(status_code=503, content={"status": "unready", "database": "unavailable"})
+    return {"status": "ready", "database": "connected"}
 
 
 # Include API Routers with /api prefix

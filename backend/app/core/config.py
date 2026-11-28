@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 from typing import Annotated, List, Union
 from pydantic import field_validator, model_validator
+from sqlalchemy.exc import ArgumentError
+from app.database.connection import database_url
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -23,6 +25,7 @@ class Settings(BaseSettings):
     
     # Database
     DATABASE_URL: str = "sqlite:///./fragment_first.db"
+    DATABASE_MIGRATION_URL: str | None = None
     
     # LLM Settings (Direct Gemini or Prune adapter)
     GEMINI_API_KEY: Union[str, None] = None
@@ -38,7 +41,7 @@ class Settings(BaseSettings):
     # Speech-to-Text Transcription Settings (modular, opt-in)
     # Set TRANSCRIPTION_PROVIDER=gemini and provide GEMINI_API_KEY in backend/.env to enable.
     TRANSCRIPTION_PROVIDER: str = "none"
-    TRANSCRIPTION_MODEL: str = "gemini-3.8-flash"
+    TRANSCRIPTION_MODEL: str = "gemini-3.5-flash-lite"
     MAX_AUDIO_UPLOAD_SIZE_MB: int = 10
     MAX_AUDIO_DURATION_SECONDS: int = 300
     TRANSCRIPTION_TIMEOUT_SECONDS: float = 60.0
@@ -66,6 +69,8 @@ class Settings(BaseSettings):
     
     # File storage limits
     MAX_UPLOAD_SIZE_MB: int = 10
+    STORAGE_BACKEND: str = "filesystem"
+    STORAGE_ROOT: Path | None = None
     UPLOAD_DIR: str = "uploads"
     REPORTS_DIR: str = "generated_reports"
 
@@ -94,7 +99,37 @@ class Settings(BaseSettings):
         production = self.APP_ENV.strip().lower() in {"prod", "production"}
         if self.APP_ENV.strip().lower() not in {"dev", "development", "test", "prod", "production"}:
             raise ValueError("APP_ENV must be development, test, or production.")
+        try:
+            runtime_db = database_url(self.DATABASE_URL)
+            migration_db = database_url(self.DATABASE_MIGRATION_URL) if self.DATABASE_MIGRATION_URL else runtime_db
+        except (ArgumentError, ValueError):
+            raise ValueError("Invalid database configuration.") from None
+        if runtime_db.get_backend_name() != migration_db.get_backend_name():
+            raise ValueError("Runtime and migration database engines must match.")
+        if runtime_db.get_backend_name() == "postgresql":
+            if self.DATABASE_MIGRATION_URL:
+                direct_host = (runtime_db.host or "").replace("-pooler.", ".")
+                if (direct_host, runtime_db.port or 5432, runtime_db.database) != (
+                    migration_db.host, migration_db.port or 5432, migration_db.database,
+                ):
+                    raise ValueError("Runtime and migration endpoints must target the same PostgreSQL database and branch.")
+            if self.LOCAL_DEMO_MODE or self.DEMO_MODE:
+                raise ValueError("Synthetic demo modes require an isolated SQLite database.")
+        if self.STORAGE_BACKEND not in {"filesystem", "persistent_disk"}:
+            raise ValueError("Invalid storage backend.")
+        if self.STORAGE_BACKEND == "persistent_disk":
+            if self.STORAGE_ROOT is None or not self.STORAGE_ROOT.is_absolute():
+                raise ValueError("Persistent storage requires an absolute STORAGE_ROOT.")
+            self.UPLOAD_DIR = str(self.STORAGE_ROOT / "uploads")
+            self.REPORTS_DIR = str(self.STORAGE_ROOT / "reports")
         if production:
+            if runtime_db.get_backend_name() != "postgresql":
+                raise ValueError("Production requires PostgreSQL.")
+            for url in (runtime_db, migration_db):
+                if url.query.get("sslmode") not in {"require", "verify-ca", "verify-full"}:
+                    raise ValueError("Production database connections require TLS.")
+            if self.STORAGE_BACKEND != "persistent_disk":
+                raise ValueError("Production requires a private persistent disk.")
             insecure_keys = {
                 "",
                 "changeme",

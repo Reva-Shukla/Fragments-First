@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -11,6 +13,9 @@ def _production_settings(**overrides):
         "LOCAL_DEMO_MODE": False,
         "DEMO_MODE": False,
         "FRONTEND_ORIGINS": ["https://patient.example.org"],
+        "DATABASE_URL": "postgresql://example.org/health?sslmode=require",
+        "STORAGE_BACKEND": "persistent_disk",
+        "STORAGE_ROOT": Path.cwd(),
         "_env_file": None,
     }
     values.update(overrides)

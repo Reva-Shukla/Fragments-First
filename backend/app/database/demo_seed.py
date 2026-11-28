@@ -428,8 +428,13 @@ def seed_demo_data(db: Session) -> Dict[str, int]:
 
 def main() -> None:
     """CLI runner: python -m app.database.demo_seed (local demo mode only)."""
-    if not settings.LOCAL_DEMO_MODE:
-        raise SystemExit("Demo seeding is disabled; enable LOCAL_DEMO_MODE only for an isolated local database.")
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Seed fictional medical histories in isolated local SQLite storage.")
+    parser.add_argument("--confirm-isolated", action="store_true", required=True)
+    parser.parse_args()
+    if settings.is_production or not settings.LOCAL_DEMO_MODE:
+        raise SystemExit("Enable local demo mode only for an isolated SQLite database.")
 
     init_db()
     db = SessionLocal()

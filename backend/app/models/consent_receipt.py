@@ -27,7 +27,7 @@ class ConsentReceipt(Base):
     consent_granted = Column(Boolean, nullable=False)
     consent_revoked = Column(Boolean, nullable=False)
     scope = Column(String(32), nullable=False)
-    expires_at = Column(DateTime, nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
 
     case = relationship("Case", back_populates="consent_receipts")

@@ -24,6 +24,29 @@ ALLOWED_EXTENSIONS = {
 }
 
 
+def is_storage_mount(root: Path) -> bool:
+    if root.is_mount():
+        return True
+    mount_table = Path("/proc/self/mountinfo")
+    if not mount_table.is_file():
+        return False
+    # Linux bind mounts can share a device with their parent.
+    target = str(root.resolve()).replace("\\", r"\134").replace(" ", r"\040").replace("\t", r"\011").replace("\n", r"\012")
+    return any(line.split()[4] == target for line in mount_table.read_text().splitlines())
+
+
+def initialize_storage() -> None:
+    if settings.STORAGE_BACKEND != "persistent_disk":
+        return
+    root = settings.STORAGE_ROOT
+    if not root.is_dir() or root.is_symlink() or not is_storage_mount(root):
+        raise RuntimeError("Private storage mount is unavailable.")
+    for directory in (Path(settings.UPLOAD_DIR), Path(settings.REPORTS_DIR)):
+        directory.mkdir(mode=0o700, exist_ok=True)
+        if directory.is_symlink() or not directory.is_dir() or not os.access(directory, os.W_OK):
+            raise RuntimeError("Private storage directory is unavailable.")
+
+
 def sanitize_filename(filename: str) -> str:
     """Removes unsafe characters from filenames to avoid path traversal."""
     filename = filename.replace("\\", "/").rsplit("/", 1)[-1]

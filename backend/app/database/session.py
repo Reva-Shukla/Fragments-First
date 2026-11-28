@@ -1,17 +1,11 @@
-from sqlalchemy import create_engine
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
-from app.core.config import settings
 
-# Handle SQLite vs PostgreSQL/other databases
-connect_args = {}
-if settings.DATABASE_URL.startswith("sqlite"):
-    connect_args["check_same_thread"] = False
+from app.core.config import BACKEND_DIR, settings
+from app.database.connection import make_engine
 
-engine = create_engine(
-    settings.DATABASE_URL,
-    connect_args=connect_args,
-    pool_pre_ping=True
-)
+engine = make_engine(settings.DATABASE_URL)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
@@ -25,8 +19,30 @@ def get_db():
         db.close()
 
 
+def database_ready():
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        return True
+    except SQLAlchemyError:
+        return False
+
+
 def init_db():
-    """Initializes all database tables registered in models."""
+    """Require explicit migrations on PostgreSQL and preserve legacy SQLite startup."""
+    if engine.dialect.name == "postgresql":
+        from alembic.config import Config
+        from alembic.migration import MigrationContext
+        from alembic.script import ScriptDirectory
+
+        config = Config(str(BACKEND_DIR / "alembic.ini"))
+        heads = ScriptDirectory.from_config(config).get_heads()
+        with engine.connect() as connection:
+            current = MigrationContext.configure(connection).get_current_heads()
+        if set(current) != set(heads):
+            raise RuntimeError("Database schema is not current. Run Alembic upgrade head before starting.")
+        return
+
     from datetime import datetime, timezone
     from sqlalchemy import inspect, text
     from sqlalchemy.orm import sessionmaker as make_sessionmaker

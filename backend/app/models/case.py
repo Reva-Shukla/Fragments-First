@@ -18,7 +18,7 @@ class Case(Base):
     patient_consent_granted = Column(Boolean, default=False, nullable=False)
     patient_consent_revoked = Column(Boolean, default=False, nullable=False)
     patient_consent_scope = Column(String(50), default="none", nullable=False)
-    patient_consent_expires_at = Column(DateTime, nullable=True)
+    patient_consent_expires_at = Column(DateTime(timezone=True), nullable=True)
     consent_version = Column(Integer, default=0, nullable=False)
 
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))

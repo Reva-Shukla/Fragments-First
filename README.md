@@ -40,4 +40,6 @@ The root Vite app serves [the frontend](http://127.0.0.1:5173/) and proxies `/ap
 - Keep database, upload, and report directories private and outside any static web root. Back them up before startup migrations. Startup creates tables and applies additive compatibility migrations, including receipt restrictions on legacy sharing. Test upgrades against an isolated backup before production rollout.
 - The synthetic provider smoke tests cover sample behavior. The planned live medical evaluation remains pending. See the in-app AI Transparency page for evaluation scope and limitations.
 
+For Neon, Render, and Vercel, follow the [cloud deployment runbook](DEPLOYMENT.md).
+
 See [backend setup and API routes](backend/README.md) for development details.

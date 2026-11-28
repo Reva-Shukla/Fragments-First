@@ -11,7 +11,7 @@ Use Python 3.9 or later. From the repository root in PowerShell:
 ```powershell
 python -m venv backend\.venv
 backend\.venv\Scripts\Activate.ps1
-python -m pip install -r backend\requirements.txt
+python -m pip install -r backend\requirements.txt -c backend\requirements.lock
 if (-not (Test-Path -LiteralPath 'backend\.env')) {
     Copy-Item backend\.env.example backend\.env
 }
@@ -62,7 +62,7 @@ than pointing this demo at an existing database.
 Create the schema and seed the three fictional histories:
 
 ```powershell
-python -m app.database.demo_seed
+python -m app.database.demo_seed --confirm-isolated
 ```
 
 Start the server on loopback only:
@@ -100,8 +100,7 @@ python -m pytest 'E:\fragments_first\backend\tests' -q
 
 ## Current backend limits and integration dependencies
 
-- Schema creation and small additive compatibility migrations run at startup;
-  there is no versioned Alembic migration history.
+- PostgreSQL uses versioned Alembic migrations. See [cloud deployment](../DEPLOYMENT.md) for initialization and production settings.
 - New cases default to no sharing consent. Patients explicitly grant
   `approved_only` sharing; broad `all_submitted` consent is not supported.
 - Legacy broad grants and legacy grants without a matching current receipt are
@@ -134,8 +133,7 @@ python -m pytest 'E:\fragments_first\backend\tests' -q
   authenticated case access after its expiry. There is no background expiry
   scheduler; deployments that require exact-time expiry notifications need
   scheduled infrastructure.
-- The database uses `create_all()` and small idempotent startup migrations;
-  there is no versioned Alembic migration history. Startup adds
+- Local SQLite uses `create_all()` and small idempotent compatibility updates. SQLite startup adds
   `consent_version`, creates the receipt table, restricts legacy broad/unreceipted
   grants, and records consent expiry when detected.
 - Demo reconstruction is labeled and uses synthetic or patient-supplied text.
@@ -143,8 +141,8 @@ python -m pytest 'E:\fragments_first\backend\tests' -q
 - Transcription is unavailable by default. When enabled, it requires explicit
   transcription consent and authenticated access; uploaded audio is not
   persisted.
-- `GET /health` reports configured service metadata, not a fresh database
-  connectivity probe. The frontend and backend response shapes should be
+- `GET /health` reports liveness and configured service metadata. `GET /ready`
+  checks actual database connectivity. The frontend and backend response shapes should be
   contract-tested together; route availability alone does not guarantee
   compatibility.
 - The API prefix is `/api`. There is no root `GET /api/reconstruction` route:
