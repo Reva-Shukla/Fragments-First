@@ -4,12 +4,14 @@ import { ChevronLeft, ChevronRight, HelpCircle, Info } from 'lucide-react';
 const PROMPTS = [
   {
     id: 'concern',
+    field: 'chief_concerns',
     section: 'Presenting concerns',
     question: 'What health concern feels most important to describe?',
     hint: 'Use your own words. You can also leave this blank.',
   },
   {
     id: 'symptoms',
+    field: 'onset',
     section: 'Symptom chronology',
     question: 'What symptoms have you noticed, and about when did they begin?',
     hint: 'Approximate dates or phrases like "around last spring" are okay.',
@@ -17,42 +19,56 @@ const PROMPTS = [
   },
   {
     id: 'duration',
+    field: 'onset',
     section: 'Symptom chronology',
     question: 'How long have you noticed these symptoms, and how have they changed?',
     hint: 'It is okay if you are unsure or do not remember.',
   },
   {
     id: 'medications',
+    field: 'medications',
     section: 'Medications and treatments',
     question: 'What medications or treatments have you tried or been given?',
     hint: 'Only include what you remember or want to share.',
   },
   {
+    id: 'previousTreatments',
+    field: 'previous_treatments',
+    section: 'Previous treatments',
+    question: 'Have you had any earlier treatments or procedures you want to mention?',
+    hint: 'Describe what you remember and any uncertainty about timing.',
+  },
+  {
     id: 'medicalHistory',
+    field: 'existing_conditions',
     section: 'Reported medical history',
     question: 'Is there any medical history you feel is relevant?',
     hint: 'You can skip this if you prefer.',
   },
   {
     id: 'allergies',
+    field: 'allergies',
     section: 'Allergies',
     question: 'Are there any allergies you would like to mention?',
     hint: "You can write \"I don't know\" or leave this blank.",
   },
   {
     id: 'consultations',
+    field: 'relevant_events',
     section: 'Previous consultations',
     question: 'Have you spoken with or visited a health professional about this?',
     hint: 'Approximate timing and what you remember are enough.',
   },
   {
     id: 'dailyImpact',
+    field: 'relevant_events',
     section: 'Impact on daily activities',
     question: 'Has this affected your daily activities or routines?',
     hint: 'Share only what feels useful to you.',
   },
   {
     id: 'additional',
+    field: 'chief_concerns',
     section: 'Additional concerns',
     question: 'Is there anything else you would like a care professional to know?',
     hint: 'This is optional; your free-text narrative is always enough.',
@@ -79,9 +95,30 @@ function formatPreview(answers) {
   return sections;
 }
 
-export default function GuidedHistoryIntake({ onAddToNarrative }) {
+export function buildPatientHistory(answers) {
+  const history = {};
+  for (const { id, field, question } of PROMPTS) {
+    const answer = answers[id]?.trim();
+    if (!answer) continue;
+    (history[field] ??= []).push({
+      prompt: question,
+      answer,
+      ...(answer === "I'm unsure about when this began." ? { temporal_precision: 'unknown' } : {}),
+    });
+  }
+  const unknowns = PROMPTS.filter(({ id }) => isUncertainAnswer(answers[id]?.trim()));
+  if (unknowns.length) history.missing_information = unknowns.map(({ question }) => question);
+  return Object.keys(history).length ? history : null;
+}
+
+export function restoreHistoryAnswers(history) {
+  return Object.fromEntries(PROMPTS.map(({ id, field, question }) => [
+    id, history?.[field]?.find(({ prompt }) => prompt === question)?.answer || '',
+  ]));
+}
+
+export default function GuidedHistoryIntake({ onAddToNarrative, answers, setAnswers }) {
   const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState({});
   const [skipped, setSkipped] = useState({});
   const [summaryAdded, setSummaryAdded] = useState(false);
 
@@ -130,7 +167,7 @@ export default function GuidedHistoryIntake({ onAddToNarrative }) {
         <div className="notice notice-muted flex items-start gap-2.5">
           <Info className="w-4 h-4 text-[#294D6B] shrink-0 mt-0.5" aria-hidden="true" />
           <p className="text-xs text-[#5E7A91] m-0">
-            These optional responses are organized as a local preview only. The current service stores one narrative text field, not separate medical-history fields. Nothing is added to your saved narrative unless you choose to add it below.
+            Your answers are saved alongside your narrative when you save a draft or submit. You can also add a copy to the narrative text.
           </p>
         </div>
 
@@ -207,7 +244,7 @@ export default function GuidedHistoryIntake({ onAddToNarrative }) {
           <section aria-label="Structured history preview" className="rounded-2xl border border-[#D8D2C6] bg-[#F8F6F1] p-4 sm:p-5">
             <h3 className="font-serif-clean text-base font-bold text-[#172D46]">Structured history preview</h3>
             <p className="text-xs text-[#5E7A91] mt-1">
-              Local-only preview based on your responses. It is not a diagnosis or a separately saved medical record.
+              Your answers will be saved as patient-reported details.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4">
               {previewSections.map((section) => (

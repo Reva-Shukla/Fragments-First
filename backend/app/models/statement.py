@@ -24,3 +24,8 @@ class Statement(Base):
     victim = relationship("User", back_populates="statements")
     reconstructions = relationship("Reconstruction", back_populates="statement", cascade="all, delete-orphan")
     claims = relationship("Claim", back_populates="statement", cascade="all, delete-orphan")
+    patient_histories = relationship("PatientHistory", back_populates="statement", cascade="all, delete-orphan")
+
+    @property
+    def patient_history(self):
+        return next((item for item in self.patient_histories if item.reconstruction_id is None), None)

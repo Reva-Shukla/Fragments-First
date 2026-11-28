@@ -5,7 +5,7 @@ import { useToast } from '../../components/victim/Toast';
 import { casesApi, statementsApi, reconstructionApi } from '../../api/client';
 import Spinner from '../../components/victim/Spinner';
 import VoiceStatementRecorder from '../../components/victim/VoiceStatementRecorder';
-import GuidedHistoryIntake from '../../components/victim/GuidedHistoryIntake';
+import GuidedHistoryIntake, { buildPatientHistory, restoreHistoryAnswers } from '../../components/victim/GuidedHistoryIntake';
 import ReconstructionComparison from '../../components/reconstruction/ReconstructionComparison';
 import { 
   Save, 
@@ -73,11 +73,13 @@ export default function MyStatement() {
   const [approving, setApproving] = useState(false);
   const [correctionText, setCorrectionText] = useState('');
   const [creatingCase, setCreatingCase] = useState(false);
+  const [answers, setAnswers] = useState({});
   const [guidedSession, setGuidedSession] = useState(0);
   const [appendedGuidedDetails, setAppendedGuidedDetails] = useState('');
 
   const selectedCase = cases.find((caseItem) => String(caseItem.id) === String(selectedCaseId));
   const selectedConsentState = getConsentState(selectedCase);
+  const formBusy = savingDraft || submitting || creatingCase || loadingCases || loadingDraft;
 
   const handleVoiceDirtyChange = useCallback((isDirty) => {
     setVoiceDirty(isDirty);
@@ -104,23 +106,36 @@ export default function MyStatement() {
   }, [loadCases]);
 
   const requestedDraftId = location.state?.draftId;
+  const requestedStatementId = location.state?.statementId;
+  const requestedReconstructionId = location.state?.reconstructionId;
   useEffect(() => {
-    if (!requestedDraftId) return undefined;
+    const statementId = requestedDraftId || requestedStatementId;
+    if (!statementId) return undefined;
     let active = true;
     setLoadingDraft(true);
     setDraftLoadError('');
 
     statementsApi
-      .getOne(requestedDraftId)
-      .then(({ data }) => {
+      .getOne(statementId)
+      .then(async ({ data }) => {
         if (!active) return;
-        if (!data?.id || !data.is_draft) {
-          throw new Error('This record is no longer an available private draft.');
+        if (!data?.id || (requestedDraftId && !data.is_draft)) {
+          throw new Error('This narrative is no longer available.');
         }
+        const savedReconstruction = requestedReconstructionId
+          ? (await reconstructionApi.getOne(requestedReconstructionId)).data
+          : null;
+        if (!active) return;
+        if (savedReconstruction && savedReconstruction.statement_id !== data.id) {
+          throw new Error('This reconstruction belongs to a different narrative.');
+        }
+        setSubmitted(data.is_draft ? null : data);
+        setReconstruction(savedReconstruction);
+        setAnswers(restoreHistoryAnswers(data.patient_history));
         setText(data.original_text || '');
         setAppendedGuidedDetails('');
         setSelectedCaseId(String(data.case_id));
-        setActiveDraftId(data.id);
+        setActiveDraftId(data.is_draft ? data.id : null);
       })
       .catch((error) => {
         if (active) {
@@ -137,7 +152,7 @@ export default function MyStatement() {
     return () => {
       active = false;
     };
-  }, [location.pathname, navigate, requestedDraftId]);
+  }, [location.pathname, navigate, requestedDraftId, requestedStatementId, requestedReconstructionId]);
 
   async function ensureCase() {
     if (selectedCaseId) return parseInt(selectedCaseId, 10);
@@ -165,9 +180,10 @@ export default function MyStatement() {
     setSavingDraft(true);
     try {
       const caseId = await ensureCase();
+      const payload = { original_text: content, is_draft: true, patient_history: buildPatientHistory(answers) };
       const { data } = activeDraftId
-        ? await statementsApi.update(activeDraftId, { original_text: content, is_draft: true })
-        : await statementsApi.submit({ case_id: caseId, original_text: content, is_draft: true });
+        ? await statementsApi.update(activeDraftId, payload)
+        : await statementsApi.submit({ case_id: caseId, ...payload });
       if (!data?.id || !data.is_draft) {
         throw new Error('The server did not confirm that this narrative was saved as a private draft.');
       }
@@ -192,9 +208,10 @@ export default function MyStatement() {
     setSubmitting(true);
     try {
       const caseId = await ensureCase();
+      const payload = { original_text: content, is_draft: false, patient_history: buildPatientHistory(answers) };
       const { data } = activeDraftId
-        ? await statementsApi.update(activeDraftId, { original_text: content, is_draft: false })
-        : await statementsApi.submit({ case_id: caseId, original_text: content, is_draft: false });
+        ? await statementsApi.update(activeDraftId, payload)
+        : await statementsApi.submit({ case_id: caseId, ...payload });
       if (!data?.id || data.is_draft) {
         throw new Error('The server did not confirm submission of this narrative.');
       }
@@ -278,6 +295,7 @@ export default function MyStatement() {
 
   const handleNewStatement = () => {
     setText('');
+    setAnswers({});
     setActiveDraftId(null);
     setSubmitted(null);
     setReconstruction(null);
@@ -478,7 +496,7 @@ export default function MyStatement() {
               </div>
             </div>
 
-            <GuidedHistoryIntake key={guidedSession} onAddToNarrative={handleAddGuidedDetails} />
+            <GuidedHistoryIntake key={guidedSession} onAddToNarrative={handleAddGuidedDetails} answers={answers} setAnswers={setAnswers} />
 
             {/* Actions */}
             <div className="flex items-center gap-3 mt-6 flex-wrap">
@@ -487,7 +505,7 @@ export default function MyStatement() {
                 type="button"
                 className="btn btn-ghost"
                 onClick={() => handleSaveDraft()}
-                disabled={savingDraft || submitting || creatingCase || loadingCases || loadingDraft || Boolean(casesError)}
+                disabled={formBusy || Boolean(casesError)}
               >
                 {savingDraft || creatingCase ? <Spinner /> : <Save className="w-4 h-4 text-[#8FAFC4]" />}
                 <span>Save Draft</span>

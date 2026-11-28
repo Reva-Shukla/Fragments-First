@@ -39,6 +39,9 @@ def init_db():
     inspector = inspect(engine)
     if "reconstructions" in inspector.get_table_names():
         existing_cols = {col["name"] for col in inspector.get_columns("reconstructions")}
+        if "narrative_sources" not in existing_cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE reconstructions ADD COLUMN narrative_sources JSON"))
         if "ai_source" not in existing_cols:
             with engine.begin() as conn:
                 conn.execute(

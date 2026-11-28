@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Brain, Clock, FileText, Info } from 'lucide-react';
+import { Brain, Clock, FileText } from 'lucide-react';
 
 function formatDate(value) {
   if (!value) return 'Date not provided';
@@ -145,12 +145,30 @@ export default function ReconstructionComparison({
         <OutputList title="Uncertainty notes returned by AI" value={reconstruction?.preserved_uncertainties} hasReconstruction={hasReconstruction} />
       </div>
 
-      <div className="notice notice-muted flex items-start gap-2.5">
-        <Info className="w-4 h-4 text-[#294D6B] shrink-0 mt-0.5" aria-hidden="true" />
-        <p className="text-xs text-[#5E7A91] mb-0">
-          The current API does not return structured symptom/history/medication/treatment/allergy fields, event timelines, source-linked excerpts, or clarification questions. These are not inferred from the narrative here.
-        </p>
-      </div>
+      {!!reconstruction?.narrative_sources?.length && (
+        <OutputList
+          title="Verified excerpts from the original narrative"
+          value={reconstruction.narrative_sources.map(({ excerpt }) => excerpt)}
+          hasReconstruction
+        />
+      )}
+      {reconstruction?.patient_history && (
+        <details className="card">
+          <summary className="cursor-pointer font-semibold text-sm">Patient-reported intake for this version</summary>
+          {['chief_concerns', 'onset', 'existing_conditions', 'medications', 'allergies', 'previous_treatments', 'relevant_events'].map((field) => (
+            reconstruction.patient_history[field]?.map(({ prompt, answer, temporal_precision }, index) => (
+              <div key={`${field}-${index}`} className="mt-3 text-xs">
+                <p className="font-semibold mb-1">{prompt}</p>
+                <p className="whitespace-pre-wrap break-words mb-0">{answer}</p>
+                {temporal_precision && <p className="mb-0">Timing: {temporal_precision}</p>}
+              </div>
+            ))
+          ))}
+          {reconstruction.patient_history.source_excerpt && (
+            <p className="mt-3 text-xs whitespace-pre-wrap">Original narrative excerpt: {reconstruction.patient_history.source_excerpt}</p>
+          )}
+        </details>
+      )}
     </section>
   );
 }

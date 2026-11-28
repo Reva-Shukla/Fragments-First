@@ -11,7 +11,7 @@ import {
   Clock
 } from 'lucide-react';
 
-function StatementCard({ statement, onContinueDraft }) {
+function StatementCard({ statement, onContinueDraft, onContinueReview }) {
   const [recons, setRecons] = useState(null);
   const [loadingRecons, setLoadingRecons] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -113,17 +113,23 @@ function StatementCard({ statement, onContinueDraft }) {
           {recons.length === 0 ? (
             <div className="notice notice-muted text-xs">
               No AI narrative reconstruction has been generated for this statement yet.
-              Go to <strong>My Statement</strong> to generate one.
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => onContinueReview(statement)}>
+                Continue to reconstruction
+              </button>
             </div>
           ) : (
             <div className="space-y-4">
               {recons.map((r) => (
-                <ReconstructionComparison
-                  key={r.id}
-                  originalText={statement.original_text}
-                  originalCreatedAt={statement.created_at}
-                  reconstruction={r}
-                />
+                <div key={r.id}>
+                  <ReconstructionComparison
+                    originalText={statement.original_text}
+                    originalCreatedAt={statement.created_at}
+                    reconstruction={r}
+                  />
+                  <button type="button" className="btn btn-ghost btn-sm mt-2" onClick={() => onContinueReview(statement, r.id)}>
+                    Review this version
+                  </button>
+                </div>
               ))}
             </div>
           )}
@@ -186,6 +192,9 @@ export default function MySubmissions() {
   const shown = activeTab === 'drafts' ? drafts : activeTab === 'submitted' ? submitted : allStatements;
   const continueDraft = (statement) => {
     navigate(`${basePrefix}/statement`, { state: { draftId: statement.id } });
+  };
+  const continueReview = (statement, reconstructionId) => {
+    navigate(`${basePrefix}/statement`, { state: { statementId: statement.id, reconstructionId } });
   };
 
   return (
@@ -256,7 +265,7 @@ export default function MySubmissions() {
           {shown
             .slice()
             .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-            .map((s) => <StatementCard key={s.id} statement={s} onContinueDraft={continueDraft} />)}
+            .map((s) => <StatementCard key={s.id} statement={s} onContinueDraft={continueDraft} onContinueReview={continueReview} />)}
         </div>
       )}
     </VictimLayout>

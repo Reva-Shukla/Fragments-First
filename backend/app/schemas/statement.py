@@ -1,12 +1,14 @@
 from datetime import datetime
 from typing import Optional, List
 from pydantic import BaseModel, Field, ConfigDict
+from app.schemas.patient_history import PatientHistoryBase, PatientHistoryResponse
 
 
 class StatementCreate(BaseModel):
     case_id: int
     original_text: str = Field(..., min_length=3, description="Original fragmented statement text from victim")
     is_draft: bool = False
+    patient_history: PatientHistoryBase | None = None
     audio_file_path: Optional[str] = None
 
 
@@ -14,6 +16,7 @@ class StatementUpdate(BaseModel):
     # Only allowed if is_draft is True
     original_text: Optional[str] = None
     is_draft: Optional[bool] = None
+    patient_history: PatientHistoryBase | None = None
 
 
 class ReconstructionSimple(BaseModel):
@@ -38,5 +41,6 @@ class StatementResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     reconstructions: List[ReconstructionSimple] = []
+    patient_history: PatientHistoryResponse | None = None
 
     model_config = ConfigDict(from_attributes=True)

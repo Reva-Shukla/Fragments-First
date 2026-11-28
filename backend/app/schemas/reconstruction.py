@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Optional, List, Any
 from pydantic import BaseModel, Field, ConfigDict
+from app.schemas.patient_history import NarrativeSource, PatientHistoryResponse
 
 
 class ReconstructionRequest(BaseModel):
@@ -24,11 +25,13 @@ class ReconstructionResponse(BaseModel):
     unclear_portions: List[Any] = []
     missing_information: List[Any] = []
     preserved_uncertainties: List[Any] = []
+    narrative_sources: list[NarrativeSource] | None = None
     ai_source: str = "demo"
     requires_victim_review: bool
     is_approved: bool
     victim_feedback: Optional[str] = None
     approved_at: Optional[datetime] = None
+    patient_history: PatientHistoryResponse | None = None
     created_at: datetime
     updated_at: datetime
 

@@ -1,6 +1,7 @@
 from app.models.user import User
 from app.models.case import Case
 from app.models.statement import Statement
+from app.models.patient_history import PatientHistory
 from app.models.reconstruction import Reconstruction
 from app.models.claim import Claim
 from app.models.evidence import Evidence
@@ -15,6 +16,7 @@ __all__ = [
     "User",
     "Case",
     "Statement",
+    "PatientHistory",
     "Reconstruction",
     "Claim",
     "Evidence",

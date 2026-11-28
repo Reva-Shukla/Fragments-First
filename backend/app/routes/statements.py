@@ -1,4 +1,5 @@
 from typing import List
+from sqlalchemy import func
 from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlalchemy.orm import Session
 
@@ -11,12 +12,15 @@ from app.models.user import User
 from app.schemas.statement import StatementCreate, StatementUpdate, StatementResponse, ReconstructionSimple
 from app.routes.deps import check_case_access, check_statement_access
 
+from app.services.patient_history_service import save_intake, validate_source
+
 router = APIRouter(prefix="/statements", tags=["Statements"])
 
 
 def _serialize_statement(statement: Statement, current_user: User) -> StatementResponse:
     response = StatementResponse.model_validate(statement)
     if current_user.role == "investigator":
+        response.patient_history = None
         response.reconstructions = [
             ReconstructionSimple.model_validate(reconstruction)
             for reconstruction in statement.reconstructions
@@ -54,8 +58,7 @@ def submit_statement(
     check_case_access(case, current_user, write_access=True)
 
     # Determine version number for statements in this case
-    prev_statements = db.query(Statement).filter(Statement.case_id == case.id).all()
-    version = len(prev_statements) + 1
+    version = _next_statement_version(db, case.id)
 
     statement = Statement(
         case_id=case.id,
@@ -67,6 +70,7 @@ def submit_statement(
         status="draft" if statement_in.is_draft else "submitted"
     )
     db.add(statement)
+    save_intake(db, statement, statement_in.patient_history)
     db.commit()
     db.refresh(statement)
 
@@ -175,12 +179,17 @@ def update_statement(
         if statement_in.is_draft is not None:
             statement.is_draft = statement_in.is_draft
             statement.status = "draft" if statement.is_draft else "submitted"
+        if "patient_history" in statement_in.model_fields_set:
+            save_intake(db, statement, statement_in.patient_history)
+        elif statement.patient_history:
+            history = statement.patient_history
+            validate_source(statement.original_text, history.source_excerpt, history.source_span)
         db.commit()
         db.refresh(statement)
         return statement
     else:
         # Immutability requirement: create a new version rather than overwriting finalized statement
-        new_version_num = statement.version + 1
+        new_version_num = _next_statement_version(db, statement.case_id)
         new_statement = Statement(
             case_id=statement.case_id,
             victim_id=statement.victim_id,
@@ -190,6 +199,10 @@ def update_statement(
             status="draft" if statement_in.is_draft else "submitted"
         )
         db.add(new_statement)
+        if "patient_history" in statement_in.model_fields_set:
+            save_intake(db, new_statement, statement_in.patient_history)
+        elif statement.patient_history:
+            save_intake(db, new_statement, None, previous=statement.patient_history)
         db.commit()
         db.refresh(new_statement)
 
@@ -203,6 +216,11 @@ def update_statement(
             ip_address=request.client.host if request.client else None
         )
         return new_statement
+
+
+def _next_statement_version(db: Session, case_id: int) -> int:
+    latest = db.query(func.max(Statement.version)).filter(Statement.case_id == case_id).scalar()
+    return (latest or 0) + 1
 
 
 def _statement_is_shareable(statement: Statement) -> bool:

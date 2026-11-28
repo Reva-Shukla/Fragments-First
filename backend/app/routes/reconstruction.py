@@ -19,6 +19,8 @@ from app.schemas.reconstruction import (
 from app.services.reconstruction_service import reconstruction_service
 from app.routes.deps import check_case_access, check_statement_access, check_reconstruction_access
 
+from app.services.patient_history_service import intake_prompt, snapshot_intake
+
 router = APIRouter(prefix="/reconstruction", tags=["Statement Reconstruction"])
 
 
@@ -52,9 +54,14 @@ def submit_for_reconstruction(
             detail="Only the patient owner can submit a narrative for reconstruction."
         )
 
+    if statement.is_draft:
+        raise HTTPException(409, "Submit the narrative before creating a reconstruction.")
+
     # Perform AI reconstruction (if live AI fails, raises LLMServiceError before touching DB)
+    intake = intake_prompt(statement)
     llm_output = reconstruction_service.reconstruct(
-        original_text=statement.original_text
+        original_text=statement.original_text,
+        **({"intake": intake} if intake else {}),
     )
 
     ai_source = llm_output.get("ai_source", "demo")
@@ -66,11 +73,13 @@ def submit_for_reconstruction(
         unclear_portions=llm_output.get("unclear_portions", []),
         missing_information=llm_output.get("missing_information", []),
         preserved_uncertainties=llm_output.get("preserved_uncertainties", []),
+        narrative_sources=llm_output.get("narrative_sources"),
         ai_source=ai_source,
         requires_victim_review=True,
         is_approved=False
     )
     db.add(reconstruction)
+    snapshot_intake(db, statement, reconstruction)
     db.commit()
     db.refresh(reconstruction)
 
@@ -186,6 +195,9 @@ def approve_reconstruction(
             detail="Access denied: Only the patient author can approve or reject narrative reconstructions."
         )
 
+    if reconstruction.statement.is_draft or reconstruction.case_id != reconstruction.statement.case_id:
+        raise HTTPException(409, "This reconstruction does not reference a finalized narrative.")
+
     reconstruction.is_approved = approval.is_approved
     reconstruction.victim_feedback = approval.feedback
     if approval.is_approved:
@@ -249,9 +261,13 @@ def request_reconstruction_correction(
 
     # Re-run LLM reconstruction taking user correction notes into account
     # (If live AI fails, raises LLMServiceError before modifying or creating any DB row)
+    if statement.is_draft or old_recon.case_id != statement.case_id:
+        raise HTTPException(409, "This reconstruction does not reference a finalized narrative.")
+    intake = intake_prompt(statement)
     llm_output = reconstruction_service.reconstruct(
         original_text=statement.original_text,
-        correction_feedback=correction.correction_notes
+        correction_feedback=correction.correction_notes,
+        **({"intake": intake} if intake else {}),
     )
 
     ai_source = llm_output.get("ai_source", "demo")
@@ -263,12 +279,14 @@ def request_reconstruction_correction(
         unclear_portions=llm_output.get("unclear_portions", []),
         missing_information=llm_output.get("missing_information", []),
         preserved_uncertainties=llm_output.get("preserved_uncertainties", []),
+        narrative_sources=llm_output.get("narrative_sources"),
         ai_source=ai_source,
         requires_victim_review=True,
         is_approved=False,
         victim_feedback=f"Requested correction: {correction.correction_notes}"
     )
     db.add(new_recon)
+    snapshot_intake(db, statement, new_recon)
     db.commit()
     db.refresh(new_recon)
 

@@ -15,6 +15,7 @@ class Reconstruction(Base):
     unclear_portions = Column(JSON, default=list)  # list of unclear parts identified
     missing_information = Column(JSON, default=list)  # list of missing context identified
     preserved_uncertainties = Column(JSON, default=list)  # list of uncertainty markers preserved
+    narrative_sources = Column(JSON, nullable=True)
     ai_source = Column(String(32), default="demo", nullable=False)  # "live" or "demo"
     
     # Victim review and ethical guardrails
@@ -28,4 +29,9 @@ class Reconstruction(Base):
 
     # Relationships
     statement = relationship("Statement", back_populates="reconstructions")
+    patient_histories = relationship("PatientHistory", back_populates="reconstruction")
     claims = relationship("Claim", back_populates="reconstruction")
+
+    @property
+    def patient_history(self):
+        return next(iter(self.patient_histories), None)
