@@ -60,7 +60,9 @@ export const authApi = {
   me: () => client.get('/auth/me'),
   logout: () => client.post('/auth/logout'),
   checkUsername: (username) => client.get('/auth/check-username', { params: { username } }),
-  demoSession: (role) => client.post('/auth/demo-session', { role }),
+  demoSession: (role, key) => client.post('/auth/demo-session', { role }, {
+    headers: { 'Idempotency-Key': key },
+  }),
   switchDemoRole: (role) => client.post('/auth/demo-switch', { role }),
   getDemoStatus: () => client.get('/auth/demo-status'),
 };

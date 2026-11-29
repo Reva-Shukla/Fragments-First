@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { authApi } from '../api/client';
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
+  const demoStartKeys = useRef({});
   const [user, setUser] = useState(() => {
     try {
       if (!localStorage.getItem('ff_token')) return null;
@@ -111,13 +112,19 @@ export const AuthProvider = ({ children }) => {
   const demoLogin = useCallback(async (role, switchRole = false) => {
     if (!switchRole) setLoading(true);
     try {
-      const { data } = await (switchRole ? authApi.switchDemoRole(role) : authApi.demoSession(role));
+      const { data } = await (switchRole
+        ? authApi.switchDemoRole(role)
+        : authApi.demoSession(role, demoStartKeys.current[role] ??= crypto.randomUUID()));
+      if (!switchRole) delete demoStartKeys.current[role];
       localStorage.setItem('ff_token', data.access_token);
       localStorage.setItem('ff_user', JSON.stringify(data.user));
       localStorage.setItem('ff_demo_session', 'true');
       setDemoSessionFlag(true);
       setUser(data.user);
       return data.user;
+    } catch (error) {
+      if (!switchRole && error.response?.status === 409) delete demoStartKeys.current[role];
+      throw error;
     } finally {
       if (!switchRole) setLoading(false);
     }

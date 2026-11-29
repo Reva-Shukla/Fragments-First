@@ -90,11 +90,14 @@ def get_current_user(
     email = payload.get("sub")
     if not isinstance(email, str) or not email:
         raise credentials_exception
+    public_demo_identity = is_public_demo_email(email)
+    if public_demo_identity != ("public_demo" in payload) or (public_demo_identity and not settings.PUBLIC_DEMO_MODE):
+        raise credentials_exception
 
     user = db.query(User).filter(User.email == email).first()
     if user is None or not user.is_active or demo_identity_disabled(email) or type(payload["id"]) is not int or payload["id"] != user.id:
         raise credentials_exception
-    if is_public_demo_email(email):
+    if public_demo_identity:
         from app.core.rate_limit import public_demo_request_limit
 
         session = authenticate_demo(db, user, payload)

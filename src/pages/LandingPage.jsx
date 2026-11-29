@@ -16,6 +16,25 @@ import {
   Play,
 } from 'lucide-react';
 import KintsugiHeartEmblem from '../components/landing/KintsugiHeartEmblem';
+import { useDemoRoles } from '../hooks/useDemoRoles';
+
+function DemoLinks() {
+  const roles = useDemoRoles();
+  return (
+    <>
+      {roles.includes('victim') && (
+        <Link to="/patient/login" className="hero-signin-link hero-signin-cta landing-focus-ring">
+          Patient Demo
+        </Link>
+      )}
+      {roles.includes('investigator') && (
+        <Link to="/professional/login" className="hero-signin-link hero-signin-cta landing-focus-ring">
+          Professional Demo
+        </Link>
+      )}
+    </>
+  );
+}
 
 const HOW_IT_WORKS_STEPS = [
   {
@@ -171,6 +190,7 @@ export default function LandingPage() {
             <span>Already have an account? </span>
             <span className="hero-signin-cta">Patient Portal sign in</span>
           </Link>
+          <DemoLinks />
         </div>
 
         {/* Selective Alex Brush Artistic Phrase with Antique Gold Flourish */}

@@ -9,7 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { authApi } from '../api/client';
+import { useDemoRoles } from '../hooks/useDemoRoles';
 import AuthLayout from '../components/auth/AuthLayout';
 import AuthPasswordField from '../components/auth/AuthPasswordField';
 
@@ -23,30 +23,13 @@ export const Login = () => {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
-  const [demoEnabled, setDemoEnabled] = useState(false);
+  const demoEnabled = useDemoRoles().includes('investigator');
   const [fieldErrors, setFieldErrors] = useState({});
   const [errorMessage, setErrorMessage] = useState('');
   const [showForgotPassword, setShowForgotPassword] = useState(false);
 
   const forgotTriggerRef = useRef(null);
   const recoveryCloseRef = useRef(null);
-
-  useEffect(() => {
-    let active = true;
-    authApi
-      .getDemoStatus()
-      .then(({ data }) => {
-        if (active) {
-          setDemoEnabled(Boolean(data?.enabled && data?.allowed_roles?.includes('investigator')));
-        }
-      })
-      .catch(() => {
-        if (active) setDemoEnabled(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // Accessible Escape-key handling and focus management for the informational dialog
   useEffect(() => {

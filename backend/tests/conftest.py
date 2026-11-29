@@ -2,6 +2,7 @@ import os
 import sys
 from pathlib import Path
 from secrets import token_urlsafe
+from unittest.mock import patch
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -22,7 +23,14 @@ if os.path.exists(TEST_DB_FILE):
 
 from app.database.base import Base
 import app.models  # Register all models
-from app.core.config import settings
+with patch.dict(os.environ, {
+    "APP_ENV": "test",
+    "DATABASE_URL": f"sqlite:///{TEST_DB_FILE}",
+    "DATABASE_MIGRATION_URL": f"sqlite:///{TEST_DB_FILE}",
+    "STORAGE_BACKEND": "filesystem",
+    "PUBLIC_DEMO_MODE": "false",
+}):
+    from app.core.config import settings
 
 # Force demo mode and test secret
 settings.DATABASE_URL = f"sqlite:///{TEST_DB_FILE}"
@@ -43,18 +51,6 @@ session_module.SessionLocal = TestingSessionLocal
 session_module.engine = test_engine
 
 from main import app
-from app.database.session import get_db
-
-
-def override_get_db():
-    db = TestingSessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
-
-
-app.dependency_overrides[get_db] = override_get_db
 
 
 @pytest.fixture(autouse=True)
@@ -63,6 +59,8 @@ def isolate_request_limits(monkeypatch):
 
     monkeypatch.setattr(limits, "auth_limit", limits.WindowLimit(60))
     monkeypatch.setattr(limits, "processing_limit", limits.WindowLimit(20))
+    monkeypatch.setattr(limits, "public_demo_start_limit", limits.WindowLimit(4))
+    monkeypatch.setattr(limits, "public_demo_request_limit", limits.WindowLimit(120))
 
 
 @pytest.fixture(scope="session", autouse=True)

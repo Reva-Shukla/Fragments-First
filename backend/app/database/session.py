@@ -1,3 +1,4 @@
+from fastapi import HTTPException, Request
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
@@ -8,21 +9,50 @@ from app.database.connection import make_engine
 engine = make_engine(settings.DATABASE_URL)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+demo_engine = (
+    make_engine(settings.PUBLIC_DEMO_DATABASE_URL)
+    if settings.PUBLIC_DEMO_MODE and settings.PUBLIC_DEMO_DATABASE_URL else None
+)
 
 
-def get_db():
-    """FastAPI dependency that yields a SQLAlchemy database session."""
-    db = SessionLocal()
-    try:
+def get_primary_db():
+    with SessionLocal() as db:
         yield db
-    finally:
-        db.close()
+
+
+def get_demo_start_db():
+    if settings.PUBLIC_DEMO_MODE and demo_engine is not None:
+        with SessionLocal(bind=demo_engine) as db:
+            yield db
+    else:
+        yield from get_primary_db()
+
+
+def get_db(request: Request):
+    """Route authenticated demo requests using only verified token claims."""
+    if demo_engine is not None:
+        from app.core.security import decode_access_token
+
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        if scheme.lower() == "bearer" and token:
+            claims = decode_access_token(token)
+            if claims and "public_demo" in claims:
+                if not settings.PUBLIC_DEMO_MODE:
+                    raise HTTPException(401, "Public demo session unavailable.")
+                with SessionLocal(bind=demo_engine) as db:
+                    yield db
+                return
+    yield from get_primary_db()
 
 
 def database_ready():
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
+        if demo_engine is not None:
+            with demo_engine.connect() as connection:
+                if connection.scalar(text("SELECT current_database()")) != demo_engine.url.database:
+                    return False
         return True
     except SQLAlchemyError:
         return False
@@ -30,21 +60,27 @@ def database_ready():
 
 def init_db():
     """Require explicit migrations on PostgreSQL and preserve legacy SQLite startup."""
-    if engine.dialect.name == "postgresql":
+    if engine.dialect.name == "postgresql" or demo_engine is not None:
         from alembic.config import Config
         from alembic.migration import MigrationContext
         from alembic.script import ScriptDirectory
 
         config = Config(str(BACKEND_DIR / "alembic.ini"))
         heads = ScriptDirectory.from_config(config).get_heads()
-        with engine.connect() as connection:
-            current = MigrationContext.configure(connection).get_current_heads()
-        if set(current) != set(heads):
-            raise RuntimeError("Database schema is not current. Run Alembic upgrade head before starting.")
-        return
+        for label, db_engine in (("Primary", engine), ("Public demo", demo_engine)):
+            if db_engine is None or db_engine.dialect.name != "postgresql":
+                continue
+            with db_engine.connect() as connection:
+                if connection.scalar(text("SELECT current_database()")) != db_engine.url.database:
+                    raise RuntimeError(f"{label} database connection targets an unexpected database.")
+                current = MigrationContext.configure(connection).get_current_heads()
+            if set(current) != set(heads):
+                raise RuntimeError(f"{label} database schema is not current. Run Alembic upgrade head before starting.")
+        if engine.dialect.name == "postgresql":
+            return
 
     from datetime import datetime, timezone
-    from sqlalchemy import inspect, text
+    from sqlalchemy import inspect
     from sqlalchemy.orm import sessionmaker as make_sessionmaker
     from app.database.base import Base
     # Import all models to ensure they are registered with Base.metadata

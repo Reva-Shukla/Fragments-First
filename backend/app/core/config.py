@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     # Database
     DATABASE_URL: str = "sqlite:///./fragment_first.db"
     DATABASE_MIGRATION_URL: str | None = None
+    PUBLIC_DEMO_DATABASE_URL: str | None = None
     
     # LLM Settings (Direct Gemini or Prune adapter)
     GEMINI_API_KEY: Union[str, None] = None
@@ -121,6 +122,18 @@ class Settings(BaseSettings):
                 raise ValueError("Public demo mode cannot be combined with local demo or global AI simulation.")
             if len(self.SECRET_KEY.strip()) < 32 or len(set(self.SECRET_KEY)) < 12:
                 raise ValueError("Public demo mode requires a strong JWT secret.")
+            if production or runtime_db.get_backend_name() == "postgresql" or self.PUBLIC_DEMO_DATABASE_URL:
+                try:
+                    demo_db = database_url(self.PUBLIC_DEMO_DATABASE_URL or "")
+                except (ArgumentError, ValueError):
+                    raise ValueError("Public demo mode requires PUBLIC_DEMO_DATABASE_URL.") from None
+                if (
+                    demo_db.get_backend_name() != "postgresql"
+                    or not demo_db.database
+                    or demo_db.database == runtime_db.database
+                    or demo_db.query.get("sslmode") not in {"require", "verify-ca", "verify-full"}
+                ):
+                    raise ValueError("Public demos require a separate named PostgreSQL database with TLS.")
         if self.STORAGE_BACKEND not in {"filesystem", "persistent_disk", "database"}:
             raise ValueError("Invalid storage backend.")
         if self.STORAGE_BACKEND == "database" and runtime_db.get_backend_name() != "postgresql":

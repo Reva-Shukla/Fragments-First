@@ -1,10 +1,12 @@
 from datetime import datetime, timedelta, timezone
+from hmac import digest
 from uuid import uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import func, select, update
 
 from app.core.config import settings
+from app.models.audit_log import AuditLog
 from app.models.case import Case
 from app.models.consent_receipt import ConsentReceipt
 from app.models.public_demo import PublicDemoSession
@@ -42,7 +44,7 @@ def close_demo_sessions(db, condition):
         db.execute(update(User).where(User.id.in_([identity for pair in ids for identity in pair])).values(is_active=False))
 
 
-def create_public_demo(db):
+def create_public_demo(db, role, idempotency_key):
     if not settings.PUBLIC_DEMO_MODE:
         raise HTTPException(403, "Public demo mode is disabled.")
     if db.get_bind().dialect.name == "postgresql":
@@ -51,12 +53,26 @@ def create_public_demo(db):
         db.connection().exec_driver_sql("BEGIN IMMEDIATE")
     now = datetime.now(timezone.utc)
     close_demo_sessions(db, PublicDemoSession.expires_at <= now)
+    # Derive the lookup ID so session IDs in JWTs and records cannot replay a start.
+    identifier = uuid4().hex
+    if idempotency_key is not None:
+        if idempotency_key.version != 4:
+            raise HTTPException(422, "Idempotency-Key must be a random UUIDv4.")
+        message = b"public-demo-start:" + role.encode() + b":" + idempotency_key.bytes
+        identifier = digest(settings.SECRET_KEY.encode(), message, "sha256")[:16].hex()
+        existing = db.get(PublicDemoSession, identifier)
+        if existing:
+            if existing.closed or utc(existing.expires_at) <= now:
+                db.commit()
+                raise HTTPException(409, "Demo session ended. Start a new demo.")
+            identity = db.get(User, existing.patient_id if role == "victim" else existing.professional_id)
+            db.commit()
+            return existing, identity
     total = db.scalar(select(func.count()).select_from(PublicDemoSession))
     active = db.scalar(select(func.count()).select_from(PublicDemoSession).where(PublicDemoSession.closed.is_(False)))
     if total >= 1000 or active >= 80:
         db.commit()
         raise HTTPException(429, "Public demo capacity is currently full.", headers={"Retry-After": "60"})
-    identifier = uuid4().hex
     patient = User(email=f"{identifier}-patient{PUBLIC_DEMO_DOMAIN}", username=f"DemoPatient-{identifier[:12]}",
                    full_name="Fictional Patient", role="victim", hashed_password="!", is_active=True)
     professional = User(email=f"{identifier}-professional{PUBLIC_DEMO_DOMAIN}", username=f"DemoReviewer-{identifier[:12]}",
@@ -82,16 +98,19 @@ def create_public_demo(db):
                        action="granted", consent_granted=True, consent_revoked=False,
                        scope="approved_only", expires_at=session.expires_at),
     ])
+    identity = patient if role == "victim" else professional
+    db.add(AuditLog(action="PUBLIC_DEMO_STARTED", target_type="User",
+                    target_id=identity.id, user_id=identity.id))
     db.commit()
-    return session, patient, professional
+    return session, identity
 
 
 def authenticate_demo(db, user, claims):
     session = db.get(PublicDemoSession, claims.get("public_demo")) if isinstance(claims.get("public_demo"), str) else None
     now = datetime.now(timezone.utc)
-    if not settings.PUBLIC_DEMO_MODE or not session or session.closed or user.id not in (
-        session.patient_id, session.professional_id,
-    ):
+    if not settings.PUBLIC_DEMO_MODE or not session or session.closed or (user.role, user.id) not in (
+        ("victim", session.patient_id), ("investigator", session.professional_id),
+    ) or claims.get("role") != user.role:
         raise HTTPException(401, "Public demo session unavailable.")
     if utc(session.expires_at) <= now:
         close_demo_sessions(db, PublicDemoSession.id == session.id)

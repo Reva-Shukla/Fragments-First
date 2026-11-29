@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../components/victim/Toast';
-import { authApi } from '../../api/client';
+import { useDemoRoles } from '../../hooks/useDemoRoles';
 import AuthLayout from '../../components/auth/AuthLayout';
 import AuthPasswordField from '../../components/auth/AuthPasswordField';
 import Spinner from '../../components/victim/Spinner';
@@ -18,26 +18,9 @@ export default function VictimLogin() {
   const [form, setForm] = useState({ email: '', password: '' });
   const [submitting, setSubmitting] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
-  const [demoEnabled, setDemoEnabled] = useState(false);
+  const demoEnabled = useDemoRoles().includes('victim');
   const [errors, setErrors] = useState({});
   const [authError, setAuthError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    authApi
-      .getDemoStatus()
-      .then(({ data }) => {
-        if (active) {
-          setDemoEnabled(Boolean(data?.enabled && data?.allowed_roles?.includes('victim')));
-        }
-      })
-      .catch(() => {
-        if (active) setDemoEnabled(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const set = (field) => (e) => {
     const value = e.target.value;
@@ -224,7 +207,7 @@ export default function VictimLogin() {
                   Explore Patient Demo
                 </div>
                 <div className="text-[11.5px] text-[#4A657C]">
-                  Sample alias SafeHarbor_42 · Fictional records &amp; consent receipts
+                  Fictional records &amp; consent receipts
                 </div>
               </div>
             </div>

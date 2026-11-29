@@ -1,6 +1,8 @@
 import re
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, Query, status, Request
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
@@ -14,10 +16,11 @@ from app.core.security import (
     is_demo_identity,
 )
 from app.core.audit import create_audit_log
-from app.core.rate_limit import limit_auth, public_demo_start_limit
+from app.core import rate_limit
+from app.core.rate_limit import limit_auth
 from app.models.public_demo import PublicDemoSession
 from app.services.public_demo import close_demo_sessions, create_public_demo, demo_scope, is_public_demo_email, utc
-from app.database.session import get_db
+from app.database.session import get_db, get_demo_start_db, get_primary_db
 from app.models.user import User
 from app.schemas.user import (
     UserCreate, UserLogin, UserResponse, TokenResponse, UsernameAvailability,
@@ -59,7 +62,7 @@ def _validate_username_format(username: str) -> str:
 @router.get("/check-username", dependencies=[Depends(limit_auth)], response_model=UsernameAvailability, summary="Check username availability")
 def check_username(
     username: str = Query(..., min_length=2, max_length=50),
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_primary_db),
 ):
     """
     Checks whether a chosen username is available for registration.
@@ -90,7 +93,7 @@ def check_username(
 
 
 @router.post("/register", dependencies=[Depends(limit_auth)], response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def register(user_in: UserCreate, request: Request, db: Session = Depends(get_db)):
+def register(user_in: UserCreate, request: Request, db: Session = Depends(get_primary_db)):
     """
     Registers a new user account.
 
@@ -169,10 +172,7 @@ def register(user_in: UserCreate, request: Request, db: Session = Depends(get_db
 
 @router.get("/demo-status", response_model=DemoStatusResponse, summary="Check demo login mode status")
 def get_demo_status():
-    """
-    Returns whether LOCAL_DEMO_MODE is enabled on the server.
-    Used by frontend login pages to determine whether to enable 'Explore Demo' buttons.
-    """
+    """Advertise the demo roles available in this deployment."""
     if settings.PUBLIC_DEMO_MODE:
         return DemoStatusResponse(enabled=True, allowed_roles=["victim", "investigator"], message="Temporary synthetic demo; AI is simulated.")
     if settings.is_production or not settings.LOCAL_DEMO_MODE:
@@ -198,21 +198,14 @@ def get_demo_status():
 def create_demo_session(
     payload: DemoSessionRequest,
     request: Request,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_demo_start_db),
+    idempotency_key: UUID | None = Header(default=None),
 ):
-    """
-    Issues a valid signed JWT access token for a pre-configured demo account.
-
-    SECURITY SAFEGUARDS:
-    - Disabled by default; returns HTTP 403 Forbidden unless LOCAL_DEMO_MODE=True.
-    - Strictly restricts requested role to allowed preset identities ('victim' or 'investigator').
-    - Disallows arbitrary user impersonation.
-    - Ensures demo dataset is seeded and intact.
-    """
+    """Issue a token for an enabled public or local demo role."""
     if settings.PUBLIC_DEMO_MODE:
-        public_demo_start_limit.check(request.client.host if request.client else "unknown")
-        session, patient, professional = create_public_demo(db)
-        return public_demo_token(session, patient if payload.role == "victim" else professional)
+        rate_limit.public_demo_start_limit.check(request.client.host if request.client else "unknown")
+        session, identity = create_public_demo(db, payload.role, idempotency_key)
+        return public_demo_token(session, identity)
     if settings.is_production or not settings.LOCAL_DEMO_MODE:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -295,6 +288,8 @@ def switch_demo_role(
     identity = db.get(User, session.patient_id if payload.role == "victim" else session.professional_id)
     if not identity or not identity.is_active:
         raise HTTPException(401, "Public demo session unavailable.")
+    create_audit_log(db=db, action="PUBLIC_DEMO_ROLE_SWITCH", target_type="User",
+                     target_id=identity.id, user_id=current_user.id)
     return public_demo_token(session, identity)
 
 
@@ -302,7 +297,7 @@ def switch_demo_role(
 def login(
     login_data: UserLogin,
     request: Request,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_primary_db)
 ):
     """JSON-based login endpoint returning JWT access token."""
     user = db.query(User).filter(User.email == login_data.email).first()
@@ -337,7 +332,7 @@ def login(
 def login_form(
     request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_primary_db)
 ):
     """
     OAuth2 compatible token login endpoint (application/x-www-form-urlencoded).
@@ -385,5 +380,6 @@ def logout(db: Session = Depends(get_db), current_user: User = Depends(get_curre
     session = demo_scope(current_user)
     if session:
         close_demo_sessions(db, PublicDemoSession.id == session.id)
-        db.commit()
+        create_audit_log(db=db, action="PUBLIC_DEMO_LOGOUT", target_type="User",
+                         target_id=current_user.id, user_id=current_user.id)
     return {"message": "Successfully logged out. Client should discard the access token."}

@@ -1,6 +1,12 @@
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 from app.core.config import settings
+from app.database import session as database
+from app.database.base import Base
+from app.database.connection import make_engine
+from app.models.audit_log import AuditLog
+from app.models.case import Case
 from app.models.public_demo import PublicDemoSession
 from app.models.user import User
 from app.services.llm_service import llm_service
@@ -76,3 +82,41 @@ def test_public_demo_disabled_and_expired_tokens(client, monkeypatch):
     monkeypatch.setattr(settings, "PUBLIC_DEMO_MODE", False)
     assert not client.get("/api/auth/demo-status").json()["enabled"]
     assert client.post("/api/auth/demo-session", json={"role": "victim"}).status_code == 403
+
+
+def test_public_demo_retry_and_normal_login_use_separate_databases(client, monkeypatch, tmp_path, victim_headers):
+    demo_engine = make_engine(f"sqlite:///{(tmp_path / 'demo.db').as_posix()}")
+    Base.metadata.create_all(demo_engine)
+    monkeypatch.setattr(database, "demo_engine", demo_engine)
+    monkeypatch.setattr(settings, "PUBLIC_DEMO_MODE", True)
+    monkeypatch.setattr(settings, "LOCAL_DEMO_MODE", False)
+    key = {"Idempotency-Key": str(uuid4())}
+    try:
+        first = client.post("/api/auth/demo-session", json={"role": "victim"}, headers=key)
+        retry = client.post("/api/auth/demo-session", json={"role": "victim"}, headers=key)
+        assert first.status_code == retry.status_code == 200
+        assert first.json()["user"]["id"] == retry.json()["user"]["id"]
+        demo_headers = {"Authorization": f"Bearer {first.json()['access_token']}"}
+        assert client.get("/api/auth/me", headers=demo_headers).json()["is_public_demo"]
+        assert client.get("/api/auth/me", headers=victim_headers).json()["email"] == "victim_test@example.com"
+        normal = client.post("/api/auth/login", headers=demo_headers,
+                             json={"email": "victim_test@example.com", "password": "Password123!"})
+        assert normal.status_code == 200 and not normal.json()["user"]["is_public_demo"]
+        with database.SessionLocal() as primary:
+            assert primary.query(User).filter(User.email == first.json()["user"]["email"]).count() == 0
+            real_case = Case(id=900001, title="Primary database test history", victim_id=normal.json()["user"]["id"])
+            primary.add(real_case)
+            primary.commit()
+        real_case_path = "/api/cases/900001"
+        assert client.get(real_case_path, headers=demo_headers).status_code == 404
+        assert client.put(real_case_path, json={"title": "Changed"}, headers=demo_headers).status_code == 404
+        assert client.get(real_case_path, headers=victim_headers).json()["title"] == "Primary database test history"
+        with database.SessionLocal(bind=demo_engine) as demo:
+            assert demo.query(PublicDemoSession).count() == 1
+            assert demo.query(Case).count() == 1
+            assert demo.query(AuditLog).filter_by(action="PUBLIC_DEMO_STARTED").count() == 1
+        assert client.post("/api/auth/logout", headers=demo_headers).status_code == 200
+        assert client.post("/api/auth/demo-session", json={"role": "victim"}, headers=key).status_code == 409
+        assert client.get("/api/auth/me", headers=demo_headers).status_code == 401
+    finally:
+        demo_engine.dispose()

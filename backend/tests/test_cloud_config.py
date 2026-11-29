@@ -28,6 +28,18 @@ def test_postgresql_refuses_wrong_branch_and_demo_modes():
         Settings(_env_file=None, DATABASE_URL=url, DATABASE_MIGRATION_URL=None, LOCAL_DEMO_MODE=True)
 
 
+def test_production_public_demo_requires_its_own_tls_postgresql_database():
+    primary = "postgresql://primary.neon.tech/records?sslmode=require"
+    config = dict(_env_file=None, APP_ENV="production", DATABASE_URL=primary, STORAGE_BACKEND="database",
+                  FRONTEND_ORIGINS=["https://portal.example.com"], PUBLIC_DEMO_MODE=True,
+                  SECRET_KEY="prod_config_test_key_with_sufficient_entropy_39304")
+    for bad_url in (None, primary, primary.replace("primary.", "primary-pooler."),
+                    "postgresql://demo.neon.tech/fictional", "sqlite:///fictional.db"):
+        with pytest.raises(ValidationError, match="PUBLIC_DEMO_DATABASE_URL|separate named PostgreSQL"):
+            Settings(**config, PUBLIC_DEMO_DATABASE_URL=bad_url)
+    assert Settings(**config, PUBLIC_DEMO_DATABASE_URL=primary.replace("/records?", "/fictional?")).PUBLIC_DEMO_MODE
+
+
 def test_private_storage_requires_mount(tmp_path, monkeypatch):
     config = Settings(
         _env_file=None, STORAGE_BACKEND="persistent_disk", STORAGE_ROOT=tmp_path,

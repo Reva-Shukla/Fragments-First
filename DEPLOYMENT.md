@@ -25,6 +25,7 @@ After approval, select **New → Blueprint**, connect the repository, select `ma
 
 | Environment variable | Value |
 | --- | --- |
+| `PYTHON_VERSION` | `3.13.11` |
 | `APP_ENV` | `production` |
 | `DATABASE_URL` | Pooled Neon TLS URL |
 | `SECRET_KEY` | Unique cryptographically random secret, at least 32 characters |
@@ -34,7 +35,9 @@ After approval, select **New → Blueprint**, connect the repository, select `ma
 | `RECONSTRUCTION_MODEL` | `gemini-3.5-flash-lite` |
 | `TRANSCRIPTION_PROVIDER` | `gemini` |
 | `TRANSCRIPTION_MODEL` | `gemini-3.5-flash-lite` |
-| `DEMO_MODE`, `LOCAL_DEMO_MODE`, `PUBLIC_DEMO_MODE` | `false` |
+| `DEMO_MODE`, `LOCAL_DEMO_MODE` | `false` |
+| `PUBLIC_DEMO_MODE` | `true` for the event once the demo database is ready. Defaults to `false`. |
+| `PUBLIC_DEMO_DATABASE_URL` | Pooled TLS URL for the separate demo database, using the SQL-created `fragments_demo_app` runtime role. Required when public demo is enabled. |
 | `STORAGE_BACKEND` | `database` |
 
 Render provides `PORT`. `/health` is liveness and `/ready` checks database connectivity. Startup requires the current Alembic revision. Supporting documents and saved PDFs are stored in private PostgreSQL BYTEA rows. Every download checks ownership. Temporary local files used for parsing or PDF rendering are discarded. Existing filesystem records are never imported automatically.
@@ -53,7 +56,12 @@ Neon, Render, Vercel, and Gemini accounts are required. This setup uses Render F
 
 ## Optional public hackathon demo
 
-Apply Alembic with the direct database URL before enabling `PUBLIC_DEMO_MODE=true`. Leave `LOCAL_DEMO_MODE=false` and `DEMO_MODE=false`. Use an event database without real patient data when possible. Both login pages get demo availability from the backend. Each new session provisions a separate fictional patient, professional and history. Use the portal banner to switch roles within the same session. Normal credentials still use normal authentication and normal AI settings.
+1. Create an empty PostgreSQL database named `fragments_first_demo`. Use a dedicated runtime role with access only to the demo database. Keep the existing primary runtime URL and role. Use a different database name from the primary. Create the demo database empty, with no patient data or copied production snapshots.
+2. Run `alembic upgrade head` and `alembic current` from `backend/` using a local migration environment with the **demo** pooled URL as `DATABASE_URL` and the **demo** direct URL as `DATABASE_MIGRATION_URL`. Set all three demo flags to `false` for the migration. Confirm revision `0003` on both databases before deploying. Repeat this process for each database on future schema releases.
+3. After the code is approved and pushed, set `PUBLIC_DEMO_DATABASE_URL` to the demo runtime URL in Render. Set `PUBLIC_DEMO_MODE=true`, keep `LOCAL_DEMO_MODE=false` and `DEMO_MODE=false`, and deploy the approved commit. Use `FRONTEND_ORIGINS=https://fragments-first.vercel.app` for the current deployment.
+4. Deploy the same commit to Vercel with the Production variable `VITE_API_URL=https://fragments-first.onrender.com/api`. Check Render `/ready` and `/api/auth/demo-status` for readiness and both advertised roles. Check both demo links on the landing page and the corresponding login buttons. Start a Patient Demo, change consent and approve a reconstruction, then switch roles from the portal banner to check professional visibility and access logs. Verify normal sign-in separately.
+
+Each new session provisions a fictional patient, professional, and history in one transaction. Retrying the same start for the same role with the same random UUIDv4 `Idempotency-Key` returns the existing active session. Use a fresh key to start a new session. Public demo records and their audit logs reside in the demo database. Normal sign-in uses the primary database.
 
 The public demo expires after 45 minutes. Signing out closes the pair, and new session creation deactivates expired pairs. Records are retained. A database can retain up to 1,000 sessions, with at most 80 active at a time. Plan a dedicated event database if sustained demo access is needed. No shared password is issued. Limits are four starts per IP per minute, 120 authenticated requests per session per minute, 80 writes and eight simulated reconstructions or corrections per session. Record writes are capped at 16 KiB each. Binary uploads, voice transcription, PDF generation and other provider-backed tools are disabled for public visitors. Public demo reconstruction is labeled simulated and never calls Gemini.
 
